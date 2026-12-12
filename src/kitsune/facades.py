@@ -65,6 +65,10 @@ class Shokunin(Facade):
     accessor = "console"
 
 
+class Feature(Facade):
+    accessor = "feature"
+
+
 class Socialite(Facade):
     accessor = "socialite"
 
@@ -160,5 +164,5 @@ class Event(Facade):
 
 __all__ = [
     "App", "Auth", "Broadcast", "Cache", "Concurrency", "Config", "DB", "Event", "Gate", "Hash", "Http", "Lang", "Log", "Bus", "Mail", "Notification", "Password", "Process", "Queue", "RateLimiter", "Redis", "Route", "Schedule", "Schema", "Storage", "Crypt",
-    "Session", "Shokunin", "Socialite", "URL", "View",
+    "Feature", "Session", "Shokunin", "Socialite", "URL", "View",
 ]
