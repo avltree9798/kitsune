@@ -177,7 +177,7 @@ class Serve(Command):
 
 class TestCommand(Command):
     signature = "test {args?* : Arguments passed to pytest}"
-    description = "Run the application tests (pytest)"
+    description = "Run the application tests (pytest); pass pytest options after --"
     boots_services = False
 
     async def handle(self) -> int:

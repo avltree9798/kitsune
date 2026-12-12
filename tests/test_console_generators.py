@@ -151,7 +151,7 @@ def test_serve_test_and_tinker_run_outside_the_event_loop(tmp_path, monkeypatch,
 
     calls = []
     monkeypatch.setattr(subprocess, "call", lambda cmd, **kw: calls.append((cmd, kw)) or 3)
-    assert kernel.main(["test", "-k", "thing"]) == 3
+    assert kernel.main(["test", "--", "-k", "thing"]) == 3
     assert calls[0][0][-2:] == ["-k", "thing"] and calls[0][1]["env"]["APP_ENV"] == "testing"
     import code as codemod
 
