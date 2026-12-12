@@ -108,8 +108,8 @@ async def test_failed_batches_and_chains_continue_or_stop(app, client):
     await drain(app)
     refreshed = await type(batch).find(batch.id)
     assert await refreshed.failed_jobs() == 1 and await refreshed.processed_jobs() == 2
-    await Bus.chain([Step(), Step()]).dispatch()
+    await Bus.chain([Step(), Step()])
     assert await drain(app) == 2
     LOG.clear()
-    await Bus.chain([Step(boom=True), Step()]).dispatch()
+    await Bus.chain([Step(boom=True), Step()])
     assert await drain(app) == 1 and LOG == ["step"]
