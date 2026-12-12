@@ -48,7 +48,8 @@ class ViewFactory:
         paths = [app.resolve_path(p) for p in cfg.get("paths", ["resources/views"])]
         self.env = Environment(
             loader=ChoiceLoader([FileSystemLoader(p) for p in paths if p]),
-            autoescape=select_autoescape(["html", "xml", "jinja", "j2"], default=True, default_for_string=True),
+            autoescape=select_autoescape(enabled_extensions=("html", "htm", "xml", "jinja", "j2"), disabled_extensions=("txt", "text", "md"),
+                                         default=True, default_for_string=True),
             auto_reload=bool(app.make("config").get("app.debug", False)),
         )
         self._install_globals()

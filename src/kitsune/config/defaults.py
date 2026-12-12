@@ -67,6 +67,16 @@ DEFAULTS: dict = {
         },
         "failed": {"driver": "database", "table": "failed_jobs"},
     },
+    "mail": {
+        "default": "log",
+        "mailers": {
+            "log": {"transport": "log"},
+            "array": {"transport": "array"},
+            "smtp": {"transport": "smtp", "host": "127.0.0.1", "port": 587, "username": None, "password": None, "encryption": "tls"},
+            "failover": {"transport": "failover", "mailers": ["smtp", "log"]},
+        },
+        "from": {"address": "hello@example.com", "name": "Kitsune"},
+    },
     "hashing": {"driver": "scrypt", "scrypt": {"n": 16384, "r": 8, "p": 1}},
     "view": {"paths": ["resources/views"]},
     "cors": {

@@ -5,6 +5,7 @@ import pytest_asyncio
 
 FIXTURE = Path(__file__).parent / "fixture_app"
 sys.path.insert(0, str(FIXTURE))
+sys.path.insert(0, str(Path(__file__).parent))
 
 from kitsune.testing import make_client  # noqa: E402
 

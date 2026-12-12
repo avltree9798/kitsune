@@ -1,0 +1,10 @@
+# Invoice {{ number }}
+
+Hello **{{ name }}**, thanks for your order.
+
+- Item one
+- Item *two*
+
+[View invoice]({{ url }}){button}
+
+[Dodgy](javascript:alert(1)) and <script>alert('x')</script>
