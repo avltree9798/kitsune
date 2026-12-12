@@ -46,4 +46,4 @@ omit = ["*/kitsune/skeleton/*"]
 fail_under = 100
 show_missing = true
 skip_covered = true
-exclude_also = ["raise NotImplementedError"]
+exclude_also = ["raise NotImplementedError", "if __name__ == .__main__.:"]

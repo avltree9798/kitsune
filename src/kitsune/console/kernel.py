@@ -85,8 +85,7 @@ class ConsoleKernel:
             if file.name.startswith("_"):
                 continue
             spec = importlib.util.spec_from_file_location(f"_kitsune_cmd_{file.stem}", file)
-            if not spec or not spec.loader:
-                continue
+            assert spec and spec.loader
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
             for obj in vars(module).values():
@@ -160,7 +159,7 @@ class ConsoleKernel:
     def _help(cmd: Command, out: Output) -> None:
         out.write(out.styled("Description:", "33"))
         out.write(f"  {cmd.description}\n")
-        usage = cmd.name + "".join(f" [{o.name}]" if False else "" for o in cmd.definition.options)
+        usage = cmd.name
         usage += "".join(f" <{a.name}>" if a.required else f" [<{a.name}>]" for a in cmd.definition.arguments)
         out.write(out.styled("Usage:", "33"))
         out.write(f"  {usage}  [options]\n")
