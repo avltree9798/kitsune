@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import inspect
 import secrets
@@ -111,6 +112,7 @@ class SessionGuard(Guard):
         session = self._session()
         session.put(self.session_key, user.get_auth_identifier())
         session.regenerate(destroy=True)
+        session.put(f"password_hash_{self.name}", hashlib.sha256(str(user.get_auth_password()).encode()).hexdigest())
         self.set_user(user)
         if remember:
             token = secrets.token_urlsafe(40)

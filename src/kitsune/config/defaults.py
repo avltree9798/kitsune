@@ -43,6 +43,9 @@ DEFAULTS: dict = {
         "defaults": {"guard": "web"},
         "guards": {"web": {"driver": "session", "provider": "users"}},
         "providers": {"users": {"driver": "model", "model": None}},
+        "passwords": {"users": {"provider": "users", "table": "password_reset_tokens", "expire": 60, "throttle": 60}},
+        "verification": {"expire": 60},
+        "password_timeout": 10800,
     },
     "logging": {
         "default": "stack",

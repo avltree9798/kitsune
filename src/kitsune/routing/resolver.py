@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+import typing
 import uuid
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -80,6 +81,8 @@ class ActionInvoker:
             if p.kind in (p.VAR_POSITIONAL, p.VAR_KEYWORD):
                 continue
             ann = unwrap_optional(hints.get(name, p.annotation))
+            if ann is typing.Any:                       # `x: Any` says nothing about the type: same as no annotation
+                ann = inspect.Parameter.empty
             is_cls = inspect.isclass(ann)
             if is_cls and issubclass(ann, StarletteRequest):
                 out[name] = request

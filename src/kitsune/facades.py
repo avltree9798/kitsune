@@ -121,6 +121,10 @@ class Broadcast(Facade):
         return cls.get_facade_root().fake()
 
 
+class Password(Facade):
+    accessor = "auth.password"
+
+
 class RateLimiter(Facade):
     accessor = "rate.limiter"
 
@@ -139,6 +143,6 @@ class Event(Facade):
 
 
 __all__ = [
-    "App", "Auth", "Broadcast", "Cache", "Config", "DB", "Event", "Gate", "Hash", "Lang", "Log", "Bus", "Mail", "Notification", "Process", "Queue", "RateLimiter", "Route", "Schedule", "Schema", "Storage", "Crypt",
+    "App", "Auth", "Broadcast", "Cache", "Config", "DB", "Event", "Gate", "Hash", "Lang", "Log", "Bus", "Mail", "Notification", "Password", "Process", "Queue", "RateLimiter", "Route", "Schedule", "Schema", "Storage", "Crypt",
     "Session", "Shokunin", "URL", "View",
 ]

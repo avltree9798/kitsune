@@ -45,3 +45,50 @@ async def lang_probe(request: Request):
 
 
 Route.get("/lang", lang_probe).middleware("web", "locale")
+
+
+# ---- authentication extras used by the tests -------------------------------------------------------------------------------------------
+from kitsune.facades import Hash, Password
+
+
+async def forgot_password(request: Request):
+    data = await request.validate({"email": "required|email"})
+    status = await Password.send_reset_link(data)
+    return {"status": status}, 200 if status == "passwords.sent" else 422
+
+
+async def reset_password(request: Request):
+    data = await request.validate({"token": "required", "email": "required|email", "password": "required|min:8|confirmed"})
+
+    async def apply(user, password):
+        user.password = Hash.make(password)
+        await user.save()
+
+    status = await Password.reset({**data, "password": data["password"]}, apply)
+    return {"status": status}, 200 if status == "passwords.reset" else 422
+
+
+Route.get("/reset-password/{token}", lambda token: {"token": token}).name("password.reset")
+Route.post("/forgot-password", forgot_password)
+Route.post("/reset-password", reset_password)
+Route.get("/verified-only", lambda: {"ok": True}).middleware("auth", "verified")
+Route.get("/sensitive", lambda: {"ok": True}).middleware("auth", "password.confirm")
+Route.get("/confirm-password", lambda: "type your password").middleware("auth").name("password.confirm")
+
+
+async def confirm_password(request: Request):
+    ok = await Auth.confirm_password(request.input("password", ""))
+    return ({"confirmed": ok}, 200 if ok else 422)
+
+
+Route.post("/confirm-password", confirm_password).middleware("auth")
+Route.get("/basic", lambda request: request.user()).middleware("auth.basic")
+Route.get("/guarded", lambda: {"ok": True}).middleware("auth", "auth.session")
+
+
+async def logout_others(request: Request):
+    return {"done": await Auth.logout_other_devices(request.input("password", ""))}
+
+
+Route.post("/logout-others", logout_others).middleware("auth", "auth.session")
+Auth.verification_routes()

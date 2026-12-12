@@ -66,6 +66,41 @@ class AuthManager:
     def via_request(self, driver: str, callback: Callable[..., Any]) -> None:
         self._request_guards[driver] = callback
 
+    # -- package-style helpers -------------------------------------------------------------------------------------------
+    def verification_routes(self) -> None:
+        from kitsune.auth.verification import register_verification_routes
+
+        register_verification_routes(self.app)
+
+    async def confirm_password(self, password: str) -> bool:
+        """Mark the session as having recently confirmed ``password`` (used with the ``password.confirm`` middleware)."""
+        import time
+
+        guard = self.guard()
+        user = await guard.user()
+        request = current_request()
+        if user is None or request is None or not self.app.make("hash").check(password, user.get_auth_password()):
+            return False
+        request.session.put("auth.password_confirmed_at", time.time())
+        return True
+
+    async def logout_other_devices(self, password: str) -> bool:
+        """Re-hash the password and rotate the remember token: every *other* session fails ``auth.session`` and logs out."""
+        import hashlib
+        import secrets
+
+        guard = self.guard()
+        user = await guard.user()
+        request = current_request()
+        if user is None or request is None or not self.app.make("hash").check(password, user.get_auth_password()):
+            return False
+        user.password = self.app.make("hash").make(password)
+        if hasattr(user, "remember_token"):
+            user.remember_token = secrets.token_urlsafe(40)
+        await user.save()
+        request.session.put(f"password_hash_{guard.name}", hashlib.sha256(user.password.encode()).hexdigest())
+        return True
+
     # -- testing --------------------------------------------------------------------------------
     def acting_as(self, user: Any, guard: str | None = None) -> None:
         self._acting_as[guard or self.config.get("defaults", {}).get("guard", "web")] = user
