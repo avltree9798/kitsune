@@ -213,11 +213,22 @@ class FilesystemManager:
             dcfg = cfg.get("disks", {}).get(name)
             if dcfg is None:
                 raise KeyError(f"Disk [{name}] is not configured.")
-            if dcfg.get("driver", "local") != "local":
-                raise ValueError(f"Unsupported disk driver [{dcfg.get('driver')}].")
-            self._disks[name] = LocalDisk(self.app.resolve_path(dcfg.get("root", "storage/app")), dcfg.get("url"), name, self.app,
-                                          dcfg.get("visibility", "private"))
+            self._disks[name] = self._build(name, dcfg)
         return self._disks[name]
+
+    def _build(self, name: str, dcfg: dict[str, Any]) -> Any:
+        driver = dcfg.get("driver", "local")
+        if driver == "local":
+            return LocalDisk(self.app.resolve_path(dcfg.get("root", "storage/app")), dcfg.get("url"), name, self.app, dcfg.get("visibility", "private"))
+        if driver == "s3":
+            from kitsune.storage.s3 import S3Disk
+
+            return S3Disk(name, dcfg, self.app)
+        if driver == "sftp":
+            from kitsune.storage.sftp import SftpDisk
+
+            return SftpDisk(name, dcfg, self.app)
+        raise ValueError(f"Unsupported disk driver [{driver}].")
 
     def fake(self, name: str | None = None) -> FakeDisk:
         cfg = self.app.make("config").get("filesystems", {})

@@ -109,7 +109,7 @@ async def test_urls_download_and_response(app, disk):
     with pytest.raises(KeyError):
         Storage.disk("nope")
     s = app.make("config")
-    s.set("filesystems.disks.weird", {"driver": "s3"})
+    s.set("filesystems.disks.weird", {"driver": "carrier-pigeon"})
     with pytest.raises(ValueError, match="Unsupported"):
         Storage.disk("weird")
     assert Storage.exists is not None                                             # facade proxies to the default disk

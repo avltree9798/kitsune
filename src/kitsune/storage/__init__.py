@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import inspect
+
 
 from kitsune.foundation.provider import ServiceProvider
 from kitsune.http.exceptions import NotFoundHttpException
@@ -28,7 +30,8 @@ class StorageServiceProvider(ServiceProvider):
                     raise NotFoundHttpException()
             except PathTraversalError:
                 raise NotFoundHttpException()
-            return target.response(path)
+            response = target.response(path)
+            return await response if inspect.isawaitable(response) else response
 
         route = router.get("/storage-serve/{disk}/{path}", serve).middleware("signed").name("storage.serve")
         route.where("path", ".*")
