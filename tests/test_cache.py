@@ -9,12 +9,13 @@ import pytest
 from kitsune.cache import CacheManager, DatabaseStore, FileStore, LockTimeoutException, MemoryStore, RedisStore, Repository
 from kitsune.cache.stores import MISSING, Store
 from kitsune.facades import Cache, Route
+from kitsune.support.aws import AwsClient
 
-STORES = ["memory", "file", "database", "redis"]
+STORES = ["memory", "file", "database", "redis", "memcached", "dynamodb"]
 
 
 @pytest.fixture(params=STORES)
-async def repo(request, app, client, tmp_path):
+async def repo(request, app, client, tmp_path, aws):
     """A Repository on each store type (the `client` fixture migrates the database for the database store)."""
     if request.param == "memory":
         store = MemoryStore()
@@ -22,6 +23,18 @@ async def repo(request, app, client, tmp_path):
         store = FileStore(str(tmp_path / "cache"))
     elif request.param == "database":
         store = DatabaseStore(app.make("db"))
+    elif request.param == "memcached":
+        from kitsune.cache.stores import MemcachedStore
+
+        store = MemcachedStore(port=51211)
+    elif request.param == "dynamodb":
+        from kitsune.cache.stores import DynamoDbStore
+
+        table = f"cache{secrets.token_hex(4)}"
+        await AwsClient(aws, "dynamodb").request("POST", aws["endpoint"] + "/", headers={"Content-Type": "application/x-amz-json-1.0", "X-Amz-Target": "DynamoDB_20120810.CreateTable"},
+                                                 body=json.dumps({"TableName": table, "KeySchema": [{"AttributeName": "key", "KeyType": "HASH"}],
+                                                                  "AttributeDefinitions": [{"AttributeName": "key", "AttributeType": "S"}], "BillingMode": "PAY_PER_REQUEST"}).encode())
+        store = DynamoDbStore({**aws, "table": table})
     else:
         store = RedisStore(port=56379, prefix=f"t{secrets.token_hex(4)}:")
     repo = Repository(store, "app")

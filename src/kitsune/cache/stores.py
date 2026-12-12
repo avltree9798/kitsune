@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import math
 import os
 import secrets
 import time
@@ -293,3 +294,220 @@ class RedisStore(Store):
 
     async def close(self) -> None:
         await self.client.aclose()
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+class MemcachedStore(Store):
+    """Memcached over its text protocol (one pooled connection per store). Values are JSON envelopes ``{"v": value, "exp": deadline}``, so ``ttl()``
+    works even though memcached cannot report it, and ``increment`` is atomic through ``gets``/``cas``."""
+
+    MAX_KEY = 200
+
+    def __init__(self, host: str = "127.0.0.1", port: int = 11211, timeout: float = 5) -> None:
+        self.host, self.port, self.timeout = host, port, timeout
+        self._reader: Any = None
+        self._writer: Any = None
+        self._lock = asyncio.Lock()
+        self._incr_lock = asyncio.Lock()          # callers in this process queue up; other processes are handled by cas retries
+
+    @staticmethod
+    def _key(key: str) -> str:
+        if len(key) <= MemcachedStore.MAX_KEY and key.isascii() and not any(c.isspace() or ord(c) < 33 or ord(c) == 127 for c in key):
+            return key
+        return "h:" + hashlib.sha256(key.encode()).hexdigest()
+
+    @staticmethod
+    def _exptime(ttl: int | None) -> int:
+        if ttl is None:
+            return 0
+        return max(1, int(ttl)) if ttl <= 60 * 60 * 24 * 30 else int(time.time() + ttl)       # beyond 30 days memcached reads it as an absolute time
+
+    async def _exchange(self, request: bytes, expect_value: bool = False) -> tuple[list[str], bytes]:
+        async with self._lock:
+            if self._writer is None or self._writer.is_closing():
+                self._reader, self._writer = await asyncio.wait_for(asyncio.open_connection(self.host, self.port), self.timeout)
+            try:
+                self._writer.write(request)
+                await self._writer.drain()
+                line = (await asyncio.wait_for(self._reader.readline(), self.timeout)).decode().rstrip("\r\n")
+                if expect_value and line.startswith("VALUE"):
+                    header = line.split(" ")
+                    data = (await asyncio.wait_for(self._reader.readexactly(int(header[3]) + 2), self.timeout))[:-2]
+                    await asyncio.wait_for(self._reader.readline(), self.timeout)               # END
+                    return header, data
+                return line.split(" "), b""
+            except Exception:
+                self._writer.close()
+                raise
+
+    async def _fetch(self, key: str, with_cas: bool = False) -> tuple[dict[str, Any], str | None] | None:
+        header, data = await self._exchange(f"{'gets' if with_cas else 'get'} {self._key(key)}\r\n".encode(), True)
+        if header[0] != "VALUE":
+            return None
+        entry = json.loads(data)
+        if entry.get("exp") is not None and entry["exp"] <= time.time():
+            return None
+        return entry, (header[4] if with_cas and len(header) > 4 else None)
+
+    async def _store(self, command: str, key: str, value: Any, ttl: int | None, cas: str | None = None) -> str:
+        data = dumps({"v": value, "exp": _expiry(ttl)}).encode()
+        line = f"{command} {self._key(key)} 0 {self._exptime(ttl)} {len(data)}{' ' + cas if cas else ''}\r\n".encode()
+        status, _ = await self._exchange(line + data + b"\r\n")
+        if status[0] not in ("STORED", "NOT_STORED", "EXISTS", "NOT_FOUND"):
+            raise RuntimeError(f"Memcached answered {' '.join(status)}")
+        return status[0]
+
+    async def get(self, key: str) -> Any:
+        found = await self._fetch(key)
+        return MISSING if found is None else found[0]["v"]
+
+    async def put(self, key: str, value: Any, ttl: int | None) -> None:
+        await self._store("set", key, value, ttl)
+
+    async def add(self, key: str, value: Any, ttl: int | None) -> bool:
+        if await self._store("add", key, value, ttl) == "STORED":
+            return True
+        found = await self._fetch(key, with_cas=True)                                            # an expired-but-not-yet-evicted entry can be replaced
+        if found is None:
+            return await self._store("add", key, value, ttl) == "STORED"
+        return False
+
+    async def increment(self, key: str, amount: int, ttl: int | None) -> int:
+        async with self._incr_lock:
+            for _ in range(50):
+                found = await self._fetch(key, with_cas=True)
+                if found is None:
+                    if await self._store("add", key, amount, ttl) == "STORED":
+                        return amount
+                    continue
+                entry, cas = found
+                new = int(entry["v"]) + amount
+                remaining = None if entry.get("exp") is None else max(1, int(entry["exp"] - time.time()))
+                data = dumps({"v": new, "exp": entry.get("exp")}).encode()
+                status, _ = await self._exchange(f"cas {self._key(key)} 0 {self._exptime(remaining)} {len(data)} {cas}\r\n".encode() + data + b"\r\n")
+                if status[0] == "STORED":
+                    return new
+        raise RuntimeError(f"Could not increment [{key}]: too much contention.")
+
+    async def forget(self, key: str) -> bool:
+        status, _ = await self._exchange(f"delete {self._key(key)}\r\n".encode())
+        return status[0] == "DELETED"
+
+    async def flush(self) -> None:
+        await self._exchange(b"flush_all\r\n")
+
+    async def ttl(self, key: str) -> float | None:
+        found = await self._fetch(key)
+        return None if found is None or found[0].get("exp") is None else max(0.0, found[0]["exp"] - time.time())
+
+    async def close(self) -> None:
+        if self._writer is not None:
+            self._writer.close()
+            self._writer = None
+
+
+class DynamoDbStore(Store):
+    """Amazon DynamoDB: a table with a string partition key (default ``key``). ``put``/``add``/``increment`` are single conditional requests, so they are atomic
+    across processes; integers are stored as numbers so ``increment`` is one ``ADD`` update. Expiry is enforced on read to the millisecond (``<expiration>_ms``);
+    enable DynamoDB TTL on the ``expires_at`` attribute (whole seconds) to let AWS reclaim space."""
+
+    def __init__(self, config: dict[str, Any]) -> None:
+        from kitsune.support.aws import AwsClient
+
+        self.aws = AwsClient(config, "dynamodb")
+        self.table = config.get("table", "cache")
+        attrs = config.get("attributes", {})
+        self.key_attr, self.value_attr, self.expires_attr = attrs.get("key", "key"), attrs.get("value", "value"), attrs.get("expiration", "expires_at")
+        self.precise_attr = self.expires_attr + "_ms"
+
+    async def _call(self, action: str, body: dict[str, Any]) -> dict[str, Any]:
+        url = self.aws.host_url(f"dynamodb.{self.aws.region}.amazonaws.com") + "/"
+        response = await self.aws.request("POST", url, headers={"Content-Type": "application/x-amz-json-1.0", "X-Amz-Target": f"DynamoDB_20120810.{action}"},
+                                          body=json.dumps(body).encode(), expected=(200,))
+        return response.json()
+
+    def _encode(self, value: Any) -> dict[str, str]:
+        return {"N": str(value)} if isinstance(value, int) and not isinstance(value, bool) else {"S": dumps(value)}
+
+    @staticmethod
+    def _decode(attribute: dict[str, str]) -> Any:
+        return int(attribute["N"]) if "N" in attribute else json.loads(attribute["S"])
+
+    def _item(self, key: str, value: Any, ttl: int | None) -> dict[str, Any]:
+        item: dict[str, Any] = {self.key_attr: {"S": key}, self.value_attr: self._encode(value)}
+        if ttl is not None:
+            deadline = time.time() + ttl
+            item[self.expires_attr] = {"N": str(math.ceil(deadline))}
+            item[self.precise_attr] = {"N": str(int(deadline * 1000))}
+        return item
+
+    def _live(self, item: dict[str, Any]) -> bool:
+        return self.precise_attr not in item or int(item[self.precise_attr]["N"]) > time.time() * 1000
+
+    async def _fetch(self, key: str) -> dict[str, Any] | None:
+        item = (await self._call("GetItem", {"TableName": self.table, "Key": {self.key_attr: {"S": key}}, "ConsistentRead": True})).get("Item")
+        return item if item and self._live(item) else None
+
+    async def get(self, key: str) -> Any:
+        item = await self._fetch(key)
+        return MISSING if item is None else self._decode(item[self.value_attr])
+
+    async def put(self, key: str, value: Any, ttl: int | None) -> None:
+        await self._call("PutItem", {"TableName": self.table, "Item": self._item(key, value, ttl)})
+
+    _LIVE_CONDITION = "attribute_exists(#k) AND (attribute_not_exists(#p) OR #p > :now)"
+
+    def _names(self) -> dict[str, str]:
+        return {"#k": self.key_attr, "#p": self.precise_attr, "#v": self.value_attr}
+
+    async def add(self, key: str, value: Any, ttl: int | None) -> bool:
+        from kitsune.support.aws import AwsError
+
+        try:
+            await self._call("PutItem", {"TableName": self.table, "Item": self._item(key, value, ttl), "ConditionExpression": "attribute_not_exists(#k) OR #p <= :now",
+                                         "ExpressionAttributeNames": {"#k": self.key_attr, "#p": self.precise_attr},
+                                         "ExpressionAttributeValues": {":now": {"N": str(int(time.time() * 1000))}}})
+        except AwsError as exc:
+            if exc.code == "ConditionalCheckFailedException":
+                return False
+            raise
+        return True
+
+    async def increment(self, key: str, amount: int, ttl: int | None) -> int:
+        from kitsune.support.aws import AwsError
+
+        for _ in range(5):
+            try:
+                updated = await self._call("UpdateItem", {"TableName": self.table, "Key": {self.key_attr: {"S": key}}, "UpdateExpression": "ADD #v :amount",
+                                                          "ConditionExpression": self._LIVE_CONDITION, "ExpressionAttributeNames": self._names(),
+                                                          "ExpressionAttributeValues": {":amount": {"N": str(amount)}, ":now": {"N": str(int(time.time() * 1000))}},
+                                                          "ReturnValues": "UPDATED_NEW"})
+                return int(updated["Attributes"][self.value_attr]["N"])
+            except AwsError as exc:
+                if exc.code != "ConditionalCheckFailedException":
+                    raise
+            if await self.add(key, amount, ttl):                     # missing or expired: start the counter (another caller may beat us to it: then retry the ADD)
+                return amount
+        raise RuntimeError(f"Could not increment [{key}]: too much contention.")
+
+    async def forget(self, key: str) -> bool:
+        old = await self._call("DeleteItem", {"TableName": self.table, "Key": {self.key_attr: {"S": key}}, "ReturnValues": "ALL_OLD"})
+        return bool(old.get("Attributes")) and self._live(old["Attributes"])
+
+    async def flush(self) -> None:
+        start: dict[str, Any] | None = None
+        while True:
+            page = await self._call("Scan", {"TableName": self.table, "ProjectionExpression": "#k", "ExpressionAttributeNames": {"#k": self.key_attr},
+                                             **({"ExclusiveStartKey": start} if start else {})})
+            items = page.get("Items", [])
+            for i in range(0, len(items), 25):
+                await self._call("BatchWriteItem", {"RequestItems": {self.table: [{"DeleteRequest": {"Key": item}} for item in items[i:i + 25]]}})
+            start = page.get("LastEvaluatedKey")
+            if not start:
+                return
+
+    async def ttl(self, key: str) -> float | None:
+        item = await self._fetch(key)
+        if item is None or self.precise_attr not in item:
+            return None
+        return max(0.0, int(item[self.precise_attr]["N"]) / 1000 - time.time())

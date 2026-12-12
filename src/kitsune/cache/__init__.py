@@ -32,6 +32,14 @@ class CacheManager:
             return DatabaseStore(self.app.make("db"), cfg.get("table", "cache"), cfg.get("connection"))
         if driver == "redis":
             return RedisStore(**{k: v for k, v in cfg.items() if k in ("host", "port", "db", "password", "prefix")})
+        if driver == "memcached":
+            from kitsune.cache.stores import MemcachedStore
+
+            return MemcachedStore(cfg.get("host", "127.0.0.1"), int(cfg.get("port", 11211)), float(cfg.get("timeout", 5)))
+        if driver == "dynamodb":
+            from kitsune.cache.stores import DynamoDbStore
+
+            return DynamoDbStore(cfg)
         raise ValueError(f"Unsupported cache driver [{driver}].")
 
     async def close(self) -> None:
