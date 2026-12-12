@@ -81,6 +81,14 @@ DEFAULTS: dict = {
         },
         "from": {"address": "hello@example.com", "name": "Kitsune"},
     },
+    "broadcasting": {
+        "default": "null",
+        "path": "/broadcasting/socket",
+        "middleware": ["web"],
+        "guards": [None],
+        "allowed_origins": [],
+        "connections": {"redis": {"host": "127.0.0.1", "port": 6379, "db": 0}},
+    },
     "hashing": {"driver": "scrypt", "scrypt": {"n": 16384, "r": 8, "p": 1}},
     "view": {"paths": ["resources/views"]},
     "cors": {

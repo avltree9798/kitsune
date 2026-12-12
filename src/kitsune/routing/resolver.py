@@ -15,6 +15,7 @@ from starlette.requests import Request as StarletteRequest
 from kitsune.container import BindingResolutionError, type_hints, unwrap_optional
 from kitsune.database.coerce import NotCoercible, coerce_for_model
 from kitsune.http.exceptions import NotFoundHttpException
+from kitsune.http.websocket import WebSocket
 from kitsune.http.response import BaseResponse, HTMLResponse, JsonResponse, Response
 
 _SCALARS = (str, int, float, bool, bytes, list, dict, tuple, set)
@@ -82,6 +83,8 @@ class ActionInvoker:
             is_cls = inspect.isclass(ann)
             if is_cls and issubclass(ann, StarletteRequest):
                 out[name] = request
+            elif (is_cls and issubclass(ann, WebSocket)) or (name in ("ws", "websocket") and ann is inspect.Parameter.empty):
+                out[name] = request.state.websocket
             elif is_cls and issubclass(ann, FormRequest):
                 form = ann(request)
                 await form.resolve()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json as _json
 from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator
@@ -217,6 +218,15 @@ class TestClient:
     async def delete_json(self, uri: str, **kw: Any) -> TestResponse:
         return await self.request("DELETE", uri, headers={"Accept": "application/json", **kw.pop("headers", {})}, **kw)
 
+    # -- websockets -----------------------------------------------------------------------------------------------------
+    def websocket(self, path: str, headers: dict[str, str] | None = None) -> "WebSocketConnection":
+        """``async with client.websocket("/chat/1") as ws:`` drives the ASGI app in-process (cookies and default headers apply)."""
+        merged = {**self._headers, **(headers or {})}
+        cookies = "; ".join(f"{k}={v}" for k, v in self._client.cookies.items())
+        if cookies and "cookie" not in {k.lower() for k in merged}:
+            merged["Cookie"] = cookies
+        return WebSocketConnection(self.app, path, merged)
+
     # -- cookies --------------------------------------------------------------------------------------
     def cookie(self, name: str) -> str | None:
         """The cookie exactly as the browser holds it (encrypted, if ``EncryptCookies`` is active)."""
@@ -274,6 +284,97 @@ class TestClient:
 
     async def aclose(self) -> None:
         await self._client.aclose()
+
+
+class WebSocketRejected(Exception):
+    """The server closed the connection before accepting it (the handshake was refused)."""
+
+    def __init__(self, code: int) -> None:
+        super().__init__(f"WebSocket handshake rejected with close code {code}")
+        self.code = code
+
+
+class WebSocketSession:
+    def __init__(self, to_app: "asyncio.Queue[dict[str, Any]]", from_app: "asyncio.Queue[dict[str, Any]]", task: "asyncio.Task[Any]") -> None:
+        self._to_app, self._from_app, self._task = to_app, from_app, task
+        self.closed_by_server: int | None = None
+        self.subprotocol: str | None = None
+
+    async def send_text(self, data: str) -> None:
+        await self._to_app.put({"type": "websocket.receive", "text": data})
+
+    async def send_bytes(self, data: bytes) -> None:
+        await self._to_app.put({"type": "websocket.receive", "bytes": data})
+
+    async def send_json(self, data: Any) -> None:
+        await self.send_text(_json.dumps(data))
+
+    async def _next(self, timeout: float) -> dict[str, Any]:
+        message = await asyncio.wait_for(self._from_app.get(), timeout)
+        if message["type"] == "websocket.close":
+            self.closed_by_server = message.get("code", 1000)
+            from kitsune.http.websocket import WebSocketDisconnect
+
+            raise WebSocketDisconnect(self.closed_by_server, message.get("reason"))
+        return message
+
+    async def receive_text(self, timeout: float = 2.0) -> str:
+        m = await self._next(timeout)
+        return m["text"] if m.get("text") is not None else m["bytes"].decode()
+
+    async def receive_bytes(self, timeout: float = 2.0) -> bytes:
+        m = await self._next(timeout)
+        return m["bytes"] if m.get("bytes") is not None else m["text"].encode()
+
+    async def receive_json(self, timeout: float = 2.0) -> Any:
+        return _json.loads(await self.receive_text(timeout))
+
+    async def expect_no_message(self, wait: float = 0.15) -> None:
+        try:
+            await self._next(wait)
+        except asyncio.TimeoutError:
+            return
+        raise AssertionError("Received an unexpected WebSocket message.")
+
+    async def close(self, code: int = 1000) -> None:
+        if not self._task.done():
+            await self._to_app.put({"type": "websocket.disconnect", "code": code})
+            await asyncio.wait_for(self._task, 5)
+
+
+class WebSocketConnection:
+    def __init__(self, app: Any, path: str, headers: dict[str, str]) -> None:
+        self.app, self.path, self.headers = app, path, headers
+        self._session: WebSocketSession | None = None
+
+    async def __aenter__(self) -> WebSocketSession:
+        from urllib.parse import urlsplit
+
+        parts = urlsplit(self.path)
+        scope = {
+            "type": "websocket", "path": parts.path, "raw_path": parts.path.encode(), "query_string": parts.query.encode(), "root_path": "",
+            "scheme": "ws", "server": ("testserver", 80), "client": ("127.0.0.1", 50001), "subprotocols": [],
+            "headers": [(b"host", b"testserver")] + [(k.lower().encode(), v.encode()) for k, v in self.headers.items() if k.lower() != "host"]
+                       + ([(b"host", self.headers["Host"].encode())] if "Host" in self.headers else []),
+        }
+        if "Host" in self.headers:
+            scope["headers"] = [(k, v) for k, v in scope["headers"] if not (k == b"host" and v == b"testserver")]
+        to_app: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        from_app: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        await to_app.put({"type": "websocket.connect"})
+        task = asyncio.ensure_future(self.app(scope, to_app.get, from_app.put))
+        session = WebSocketSession(to_app, from_app, task)
+        first = await asyncio.wait_for(from_app.get(), 5)
+        if first["type"] == "websocket.close":
+            await asyncio.wait_for(task, 5)
+            raise WebSocketRejected(first.get("code", 1000))
+        session.subprotocol = first.get("subprotocol")
+        self._session = session
+        return session
+
+    async def __aexit__(self, *exc: Any) -> None:
+        if self._session is not None:
+            await self._session.close()
 
 
 async def refresh_database(app: Any) -> None:

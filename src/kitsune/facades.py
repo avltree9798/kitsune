@@ -113,6 +113,14 @@ class Lang(Facade):
     accessor = "translator"
 
 
+class Broadcast(Facade):
+    accessor = "broadcast"
+
+    @classmethod
+    def fake(cls) -> Any:
+        return cls.get_facade_root().fake()
+
+
 class RateLimiter(Facade):
     accessor = "rate.limiter"
 
@@ -131,6 +139,6 @@ class Event(Facade):
 
 
 __all__ = [
-    "App", "Auth", "Cache", "Config", "DB", "Event", "Gate", "Hash", "Lang", "Log", "Bus", "Mail", "Notification", "Process", "Queue", "RateLimiter", "Route", "Schedule", "Schema", "Storage", "Crypt",
+    "App", "Auth", "Broadcast", "Cache", "Config", "DB", "Event", "Gate", "Hash", "Lang", "Log", "Bus", "Mail", "Notification", "Process", "Queue", "RateLimiter", "Route", "Schedule", "Schema", "Storage", "Crypt",
     "Session", "Shokunin", "URL", "View",
 ]

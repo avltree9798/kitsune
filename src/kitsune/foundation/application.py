@@ -30,6 +30,7 @@ CORE_PROVIDERS = [
     "kitsune.mail.MailServiceProvider",
     "kitsune.notifications.NotificationServiceProvider",
     "kitsune.scheduling.SchedulingServiceProvider",
+    "kitsune.broadcasting.BroadcastServiceProvider",
     "kitsune.localisation.LocalisationServiceProvider",
     "kitsune.auth.AuthServiceProvider",
     "kitsune.view.ViewServiceProvider",
@@ -214,9 +215,10 @@ class Application(Container):
                 response = await self.make("kernel").handle(request)
             await response(scope, receive, send)
             await self.make("kernel").terminate(request, response)
-        else:  # websockets etc. are not supported yet
-            if kind == "websocket":
-                await send({"type": "websocket.close", "code": 1000})
+        elif kind == "websocket":
+            await self.ensure_started()
+            scope["app"] = self
+            await self.make("kernel").handle_websocket(scope, receive, send)
 
 
 class LimitedReceive:

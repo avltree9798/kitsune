@@ -10,3 +10,7 @@ app = (
     .with_middleware(lambda m: m.alias({}))
     .create()
 )
+
+import runpy
+
+runpy.run_path(str(BASE / "routes" / "channels.py"))

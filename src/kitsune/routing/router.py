@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import runpy
 from typing import Any, Callable
 
@@ -227,6 +228,10 @@ class Router:
     def match(self, methods: list[str], uri: str, action: Any = None) -> Any:
         return self._verb([m.upper() for m in methods], uri, action)
 
+    def websocket(self, uri: str, action: Any = None) -> Any:
+        """``Route.websocket("/chat/{room}", handler)``; ``handler(ws: WebSocket, room)``. Decorator form is supported."""
+        return self._verb(["WEBSOCKET"], uri, action)
+
     def redirect(self, uri: str, destination: str, status: int = 302) -> Route:
         return self.add_route(["GET", "HEAD"], uri, lambda: Redirect(destination, status))
 
@@ -307,6 +312,8 @@ class Router:
         method = request.method.upper()
         allowed: set[str] = set()
         for route in self.routes:
+            if route.methods == ["WEBSOCKET"]:
+                continue                                          # websocket routes are only reachable via a websocket handshake
             params = route.match(path)
             if params is None:
                 continue
@@ -320,6 +327,32 @@ class Router:
                 allowed.add("OPTIONS")
             raise MethodNotAllowedHttpException(sorted(allowed))
         raise NotFoundHttpException()
+
+    def find_websocket(self, request: Request) -> tuple[Route, dict[str, Any]]:
+        for route in self.routes:
+            if route.methods == ["WEBSOCKET"]:
+                params = route.match(request.url.path)
+                if params is not None:
+                    return route, params
+        raise NotFoundHttpException()
+
+    async def dispatch_websocket(self, request: Request) -> Response:
+        """Run the websocket route's middleware and handler; the handler owns the connection until it returns."""
+        route, params = self.find_websocket(request)
+        request.set_route(route, params)
+        action = self._invoker.prepare(route)
+        request._prepared = action
+        pipes = self.app.make("middleware.registry").resolve(self._gather_middleware(route, action))
+        handler = self.app.make("exception.handler")
+
+        async def run(req: Request) -> Response:
+            args = await self._invoker.resolve_arguments(action.fn, route, req)
+            result = action.fn(**args)
+            if inspect.isawaitable(result):
+                await result
+            return Response(b"", 101)
+
+        return await Pipeline(on_exception=handler.render_exception).send(request).through(pipes).then(run)
 
     async def dispatch(self, request: Request) -> Response:
         route, params = self.find(request)

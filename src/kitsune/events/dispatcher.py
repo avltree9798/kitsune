@@ -54,6 +54,8 @@ class Dispatcher:
         for listener in self._matching(event):
             args = payload if isinstance(event, str) else (event,)
             results.append(await self._call(listener, event, args))
+        if not isinstance(event, str) and getattr(event, "should_broadcast", False) and self.app is not None and self.app.bound("broadcast"):
+            await self.app.make("broadcast").broadcast_event(event)
         return results
 
     async def _call(self, listener: Any, event: Any, args: tuple[Any, ...]) -> Any:
