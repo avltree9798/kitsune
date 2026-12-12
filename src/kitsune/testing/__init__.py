@@ -334,6 +334,7 @@ class TestClient:
             return raw
 
     def set_cookie(self, name: str, value: str) -> "TestClient":
+        self._client.cookies.delete(name)                  # replace, never duplicate: a stale copy under another domain/path would still be sent
         self._client.cookies.set(name, value)
         return self
 

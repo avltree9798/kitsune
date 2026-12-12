@@ -69,7 +69,8 @@ async def test_cookies_are_encrypted_and_tampered_ones_are_ignored(app, client):
     stored = client.cookie("theme")
     assert stored and stored != "dark" and stored.startswith("gAAAA")
     (await client.get_json("/read")).assert_json({"theme": "dark"})
-    client.set_cookie("theme", stored[:-3] + "AAA")
+    middle = len(stored) // 2
+    client.set_cookie("theme", stored[:middle] + ("A" if stored[middle] != "A" else "B") + stored[middle + 1:])
     (await client.get_json("/read")).assert_json({"theme": None})        # tampered: treated as absent
     client.set_cookie("theme", "dark")                                    # an unencrypted forgery is also rejected
     (await client.get_json("/read")).assert_json({"theme": None})

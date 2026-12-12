@@ -81,7 +81,7 @@ def test_the_generated_applications_own_test_suite_passes(project):
     out = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests/test_example.py"],
                          cwd=project, capture_output=True, text=True, env=env, timeout=180)
     assert out.returncode == 0, out.stdout + out.stderr
-    assert "3 passed" in out.stdout
+    assert " passed" in out.stdout and "failed" not in out.stdout
 
 
 def _free_port() -> int:

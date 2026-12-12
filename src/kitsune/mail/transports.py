@@ -61,7 +61,7 @@ class SmtpTransport(Transport):
         finally:
             try:
                 client.quit()
-            except smtplib.SMTPException:
+            except (smtplib.SMTPException, OSError):          # the message was already accepted: a rude hang-up at QUIT is not a failure
                 client.close()
 
     async def send(self, mime: EmailMessage, recipients: list[str]) -> None:

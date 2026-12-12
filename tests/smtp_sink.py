@@ -24,6 +24,16 @@ def make_certificate(directory: str) -> tuple[str, str]:
     return cert_path, key_path
 
 
+async def start_tls(writer, context):
+    """``StreamWriter.start_tls`` only exists on Python 3.11+; older versions upgrade the transport by hand."""
+    if hasattr(writer, "start_tls"):
+        await writer.start_tls(context)
+        return
+    transport = writer.transport
+    upgraded = await asyncio.get_running_loop().start_tls(transport, transport.get_protocol(), context, server_side=True)
+    writer._transport = upgraded
+
+
 class SmtpSink:
     def __init__(self, username: str | None = None, password: str | None = None, tls: bool = False, implicit_tls: bool = False) -> None:
         self.username, self.password, self.tls, self.implicit_tls = username, password, tls, implicit_tls
@@ -64,7 +74,7 @@ class SmtpSink:
                     await reply("\r\n".join(caps[:-1] + [caps[-1].replace("250-", "250 ", 1)]) if caps else "250 sink")
                 elif verb == "STARTTLS":
                     await reply("220 go ahead")
-                    await writer.start_tls(self._ctx)
+                    await start_tls(writer, self._ctx)
                     secure = True
                 elif verb.startswith("AUTH PLAIN"):
                     _, user, pw = base64.b64decode(cmd.split(" ", 2)[2]).split(b"\0")
