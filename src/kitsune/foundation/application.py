@@ -57,6 +57,9 @@ class Application(Container):
         self._lock: asyncio.Lock | None = None
         self.console_mode = False
         self.route_files: dict[str, Any] = {}
+        self.migration_paths: list[str] = []                          # extra migration directories added by packages
+        self.publishable: dict[type, dict[str, dict[str, str]]] = {}   # provider class -> group -> {source: destination}
+        self.extra_commands: list[Any] = []
         self.instance("app", self)
         self.alias("app", Application)
         self.alias("app", Container)

@@ -205,6 +205,117 @@ async def test_{{ snake }}(client):
     response.assert_ok()
 '''
 
+JOB = '''from __future__ import annotations
+
+from kitsune.queue import Job
+
+
+class {{ Class }}(Job):
+    tries = 3
+    backoff = [10, 60]
+
+    def __init__(self) -> None:
+        pass
+
+    async def handle(self) -> None:
+        pass
+'''
+
+MAIL = '''from __future__ import annotations
+
+from kitsune.mail import Content, Envelope, Mailable
+
+
+class {{ Class }}(Mailable):
+    def envelope(self) -> Envelope:
+        return Envelope(subject="{{ Class }}")
+
+    def content(self) -> Content:
+        return Content(view="mail.{{ snake }}")
+'''
+
+NOTIFICATION = '''from __future__ import annotations
+
+from kitsune.notifications import MailMessage, Notification
+
+
+class {{ Class }}(Notification):
+    def via(self, notifiable) -> list[str]:
+        return ["mail", "database"]
+
+    def to_mail(self, notifiable) -> MailMessage:
+        return MailMessage().subject("{{ Class }}").line("The introduction to the notification.").action("Notification Action", "https://example.com")
+
+    def to_array(self, notifiable) -> dict:
+        return {}
+'''
+
+RULE = '''from __future__ import annotations
+
+
+class {{ Class }}:
+    """Use it in a rule list: ``{"field": ["required", {{ Class }}()]}``."""
+
+    def validate(self, attribute, value, fail, validator=None) -> None:
+        if not value:
+            fail("The :attribute is invalid.")
+'''
+
+OBSERVER = '''from __future__ import annotations
+
+from pyloquent import ModelObserver
+
+
+class {{ Class }}(ModelObserver):
+    async def created(self, model) -> None:
+        pass
+
+    async def updated(self, model) -> None:
+        pass
+
+    async def deleted(self, model) -> None:
+        pass
+
+# Register it in a service provider's boot(): MyModel.observe({{ Class }}())
+'''
+
+SCOPE = '''from __future__ import annotations
+
+
+class {{ Class }}:
+    """A global scope: ``MyModel.add_global_scope("{{ snake }}", {{ Class }}())``."""
+
+    def __call__(self, query):
+        return query
+'''
+
+EXCEPTION = '''from __future__ import annotations
+
+from kitsune.http import HttpException
+
+
+class {{ Class }}(HttpException):
+    def __init__(self, message: str = "{{ Class }}") -> None:
+        super().__init__(500, message)
+'''
+
+CHANNEL = '''from __future__ import annotations
+
+from kitsune.facades import Broadcast
+
+
+@Broadcast.channel("private-{{ snake }}.{id}")
+def authorise(user, id) -> bool:
+    return str(user.id) == str(id)
+'''
+
+VIEW = '''{% extends "layouts/app.html" %}
+{% block content %}
+  <h1>{{ Class }}</h1>
+{% endblock %}
+'''
+
+
 def render(stub: str, **values: str) -> str:
     for k, v in values.items():
         stub = stub.replace("{{ " + k + " }}", v)

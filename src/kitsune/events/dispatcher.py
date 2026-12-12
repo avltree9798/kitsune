@@ -58,7 +58,23 @@ class Dispatcher:
             await self.app.make("broadcast").broadcast_event(event)
         return results
 
+    def registered_listener_paths(self) -> set[str]:
+        return {f"{v.__module__}:{v.__qualname__}" for vs in self._listeners.values() for v in vs if inspect.isclass(v)}
+
+    def registered_event_paths(self) -> set[str]:
+        return {f"{k.__module__}:{k.__qualname__}" for k in self._listeners if inspect.isclass(k)}
+
     async def _call(self, listener: Any, event: Any, args: tuple[Any, ...]) -> Any:
+        if inspect.isclass(listener) and getattr(listener, "should_queue", False) and self.app is not None:
+            from kitsune.events.queued import CallQueuedListener
+            from kitsune.queue.job import PendingDispatch
+
+            pending = PendingDispatch(CallQueuedListener(listener, event, getattr(listener, "tries", 1), getattr(listener, "backoff", 0),
+                                                         args if isinstance(event, str) else ()))
+            for attr, method in (("queue", "on_queue"), ("connection", "on_connection"), ("delay", "delay")):
+                if getattr(listener, attr, None) is not None:
+                    getattr(pending, method)(getattr(listener, attr))
+            return await pending
         if inspect.isclass(listener):
             listener = self.app.make(listener) if self.app else listener()
         fn = listener.handle if hasattr(listener, "handle") and not inspect.isroutine(listener) else listener

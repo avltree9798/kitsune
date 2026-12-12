@@ -10,9 +10,30 @@ from kitsune.console.command import Command
 from kitsune.support.helpers import import_string
 
 
+def merged_migration_path(app: Any) -> str:
+    """The application's migrations directory, or a merged copy of it and every package's when packages add some.
+
+    One runner over one directory keeps ordering (by timestamped filename) and batch numbers correct across packages.
+    """
+    import shutil
+    from pathlib import Path
+
+    main = app.base_path(app.make("config").get("database.migrations", "database/migrations"))
+    if not app.migration_paths:
+        return main
+    merged = Path(app.storage_path("framework", "migrations"))
+    shutil.rmtree(merged, ignore_errors=True)
+    merged.mkdir(parents=True, exist_ok=True)
+    for source in [main, *app.migration_paths]:
+        for file in sorted(Path(source).glob("*.py")) if Path(source).is_dir() else []:
+            if not file.name.startswith("_"):
+                shutil.copy2(file, merged / file.name)
+    return str(merged)
+
+
 def make_runner(app: Any, connection: str | None = None) -> MigrationRunner:
     db = app.make("db")
-    path = app.base_path(app.make("config").get("database.migrations", "database/migrations"))
+    path = merged_migration_path(app)
     return MigrationRunner(db.connection(connection), migrations_path=path, schema=app.make("schema"))
 
 

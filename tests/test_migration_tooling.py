@@ -90,9 +90,9 @@ def test_tooling_errors_are_reported_cleanly(project):
     assert run("migrate:diff", "x").returncode == 1                                     # --model is required
     assert run("migrate:diff", "x;y", "--model=User").returncode == 1                  # unsafe name
     assert run("migrate:diff", "x", "--model=Nope").returncode == 1
-    missing = run("migrate:diff", "x", "--model=User")                                  # the users table does not exist yet
+    (proj / "app/models/widget.py").write_text(MODEL_V1)
+    missing = run("migrate:diff", "x", "--model=Widget")                                # the widgets table does not exist
     assert missing.returncode == 1 and "does not exist" in missing.stdout
-    run("migrate")
     exists = run("migrate:diff", "sync_users", "--model=User")
     assert exists.returncode == 0, exists.stdout + exists.stderr
     assert run("migrate:diff", "sync_users", "--model=User").returncode == 1            # duplicate name refused

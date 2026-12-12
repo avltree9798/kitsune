@@ -15,6 +15,8 @@ class MiddlewareRegistry:
         self.groups: dict[str, list[Any]] = {}
         self.global_middleware: list[Any] = []
         self.priority_list: list[Any] = []
+        self.disabled: set[Any] = set()
+        self.disable_all_route_middleware = False
 
     # -- configuration (used by ``with_middleware``) --------------------------------------
     def alias(self, mapping: dict[str, Any]) -> "MiddlewareRegistry":
@@ -55,6 +57,20 @@ class MiddlewareRegistry:
 
     def api(self, append: list[Any] | None = None, prepend: list[Any] | None = None) -> "MiddlewareRegistry":
         self.groups["api"] = list(prepend or []) + self.groups.get("api", []) + list(append or [])
+        return self
+
+    def disable(self, *middleware: Any) -> "MiddlewareRegistry":
+        """Skip these middleware (aliases, classes or group names); with no arguments, every *route* middleware (tests)."""
+        if not middleware:
+            self.disable_all_route_middleware = True
+        for m in middleware:
+            for target, _ in self.expand([m]):
+                self.disabled.add(target)
+        return self
+
+    def enable_all(self) -> "MiddlewareRegistry":
+        self.disabled.clear()
+        self.disable_all_route_middleware = False
         return self
 
     def priority(self, classes: list[Any]) -> "MiddlewareRegistry":
@@ -113,8 +129,10 @@ class MiddlewareRegistry:
             unique.append((target, params))
         return self._sort_by_priority(unique) if self.priority_list else unique
 
-    def resolve(self, entries: list[Any]) -> list[Callable[[Any, Any], Any]]:
-        return [self._to_pipe(t, p) for t, p in self.expand(entries)]
+    def resolve(self, entries: list[Any], route_level: bool = False) -> list[Callable[[Any, Any], Any]]:
+        if route_level and self.disable_all_route_middleware:
+            return []
+        return [self._to_pipe(t, p) for t, p in self.expand(entries) if t not in self.disabled]
 
     def _to_pipe(self, target: Any, params: tuple[str, ...]) -> Callable[[Any, Any], Any]:
         app = self.app

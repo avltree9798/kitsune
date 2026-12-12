@@ -46,17 +46,28 @@ class ViewFactory:
         self._composers: list[tuple[str, Callable[[View], Any]]] = []
         cfg = app.make("config").get("view", {})
         paths = [app.resolve_path(p) for p in cfg.get("paths", ["resources/views"])]
+        self._namespaces: dict[str, Any] = {}
+        self._base_loader = ChoiceLoader([FileSystemLoader(p) for p in paths if p])
         self.env = Environment(
-            loader=ChoiceLoader([FileSystemLoader(p) for p in paths if p]),
+            loader=self._base_loader,
             autoescape=select_autoescape(enabled_extensions=("html", "htm", "xml", "jinja", "j2"), disabled_extensions=("txt", "text", "md"),
                                          default=True, default_for_string=True),
             auto_reload=bool(app.make("config").get("app.debug", False)),
         )
         self._install_globals()
 
+    def add_namespace(self, namespace: str, path: str) -> None:
+        """``namespace::view.name`` resolves to ``path``, unless ``resources/views/vendor/<namespace>/`` overrides it."""
+        from jinja2 import PrefixLoader
+
+        override = self.app.resource_path("views", "vendor", namespace)
+        self._namespaces[namespace] = FileSystemLoader([override, path])
+        self.env.loader = ChoiceLoader([self._base_loader, PrefixLoader(self._namespaces, delimiter="::")])
+
     # -- naming ----------------------------------------------------------------------------
     def _template_name(self, name: str) -> str | None:
-        base = name.replace(".", "/")
+        namespace, sep, rest = name.partition("::")
+        base = f"{namespace}::{rest.replace('.', '/')}" if sep else name.replace(".", "/")
         for ext in EXTENSIONS:
             try:
                 self.env.loader.get_source(self.env, base + ext)  # type: ignore[union-attr]

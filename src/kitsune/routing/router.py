@@ -342,7 +342,7 @@ class Router:
         request.set_route(route, params)
         action = self._invoker.prepare(route)
         request._prepared = action
-        pipes = self.app.make("middleware.registry").resolve(self._gather_middleware(route, action))
+        pipes = self.app.make("middleware.registry").resolve(self._gather_middleware(route, action), route_level=True)
         handler = self.app.make("exception.handler")
 
         async def run(req: Request) -> Response:
@@ -363,7 +363,7 @@ class Router:
         request._prepared = action
         stack = self._gather_middleware(route, action)
         registry = self.app.make("middleware.registry")
-        pipes = registry.resolve(stack)
+        pipes = registry.resolve(stack, route_level=True)
         handler = self.app.make("exception.handler")
 
         pipeline = Pipeline(on_exception=handler.render_exception)

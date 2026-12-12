@@ -227,6 +227,95 @@ class TestClient:
             merged["Cookie"] = cookies
         return WebSocketConnection(self.app, path, merged)
 
+    # -- middleware, session, seeding, console -------------------------------------------------------------------------
+    def without_middleware(self, *names: Any) -> "TestClient":
+        """Skip the named route/group middleware (``"csrf"``, ``"throttle"``, ...); with no arguments, all route middleware."""
+        self.app.make("middleware.registry").disable(*names)
+        return self
+
+    def with_middleware(self) -> "TestClient":
+        self.app.make("middleware.registry").enable_all()
+        return self
+
+    def follow_redirects(self, follow: bool = True) -> "TestClient":
+        self._client.follow_redirects = follow
+        return self
+
+    async def with_session(self, data: dict[str, Any]) -> "TestClient":
+        """Start the next requests with this session data already in place (as if an earlier request had stored it)."""
+        mgr = self.app.make("session")
+        store = mgr.build()
+        await store.start()
+        store.put(data)
+        await store.save()
+        name = mgr.config.get("cookie", "kitsune_session")
+        if mgr.config.get("driver") == "cookie":
+            import base64
+
+            self.set_cookie(f"{name}_data", self.app.make("crypt").encrypt_string(base64.urlsafe_b64encode(_json.dumps(store.attributes).encode()).decode()))
+        else:
+            self.set_cookie(name, self.app.make("crypt").encrypt_string(mgr.sign(store.id)))
+        return self
+
+    async def seed(self, seeder: str | None = None) -> None:
+        from kitsune.console.commands.database import run_seeder
+
+        await run_seeder(self.app, seeder)
+
+    async def shokunin(self, command: str, *argv: str) -> "ConsoleResult":
+        """Run a console command inside the running application: ``(await client.shokunin("route:list")).assert_see("/up")``."""
+        import io
+
+        from kitsune.console.command import Output
+
+        out = Output(io.StringIO(), colour=False)
+        code = await self.app.make("console").run([command, *argv], out)
+        return ConsoleResult(code, out.stream.getvalue())
+
+    # -- database assertions ----------------------------------------------------------------------------------------------
+    def _table(self, target: Any, connection: str | None) -> tuple[Any, str]:
+        if isinstance(target, str):
+            return self.app.make("db").table(target, connection), target
+        return target.query, getattr(target, "__table__", str(target))
+
+    async def assert_database_has(self, table: Any, data: dict[str, Any], connection: str | None = None) -> None:
+        q, name = self._table(table, connection)
+        for k, v in data.items():
+            q = q.where(k, v)
+        assert await q.count() > 0, f"Unable to find a row in [{name}] matching {data}."
+
+    async def assert_database_missing(self, table: Any, data: dict[str, Any], connection: str | None = None) -> None:
+        q, name = self._table(table, connection)
+        for k, v in data.items():
+            q = q.where(k, v)
+        assert await q.count() == 0, f"Found an unexpected row in [{name}] matching {data}."
+
+    async def assert_database_count(self, table: Any, count: int, connection: str | None = None) -> None:
+        q, name = self._table(table, connection)
+        actual = await q.count()
+        assert actual == count, f"Expected {count} rows in [{name}], found {actual}."
+
+    async def assert_database_empty(self, table: Any, connection: str | None = None) -> None:
+        await self.assert_database_count(table, 0, connection)
+
+    async def assert_model_exists(self, model: Any) -> None:
+        assert await type(model).where(model.get_key_name(), model.get_key()).count() > 0, f"The {type(model).__name__} [{model.get_key()}] does not exist."
+
+    async def assert_model_missing(self, model: Any) -> None:
+        assert await type(model).where(model.get_key_name(), model.get_key()).count() == 0, f"The {type(model).__name__} [{model.get_key()}] still exists."
+
+    async def assert_soft_deleted(self, target: Any, data: dict[str, Any] | None = None) -> None:
+        q, name = (self.app.make("db").table(target), target) if isinstance(target, str) else (type(target).with_trashed().where(target.get_key_name(), target.get_key()), type(target).__name__)
+        for k, v in (data or {}).items():
+            q = q.where(k, v)
+        assert await q.where_not_null("deleted_at").count() > 0, f"[{name}] has no soft-deleted row matching {data or ''}."
+
+    async def assert_not_soft_deleted(self, target: Any, data: dict[str, Any] | None = None) -> None:
+        q, name = (self.app.make("db").table(target), target) if isinstance(target, str) else (type(target).with_trashed().where(target.get_key_name(), target.get_key()), type(target).__name__)
+        for k, v in (data or {}).items():
+            q = q.where(k, v)
+        assert await q.where_null("deleted_at").count() > 0, f"[{name}] has no non-deleted row matching {data or ''}."
+
     # -- cookies --------------------------------------------------------------------------------------
     def cookie(self, name: str) -> str | None:
         """The cookie exactly as the browser holds it (encrypted, if ``EncryptCookies`` is active)."""
@@ -284,6 +373,30 @@ class TestClient:
 
     async def aclose(self) -> None:
         await self._client.aclose()
+
+
+class ConsoleResult:
+    def __init__(self, exit_code: int, output: str) -> None:
+        self.exit_code, self.output = exit_code, output
+
+    def assert_exit_code(self, code: int) -> "ConsoleResult":
+        assert self.exit_code == code, f"Expected exit code {code}, got {self.exit_code}.\n{self.output}"
+        return self
+
+    def assert_successful(self) -> "ConsoleResult":
+        return self.assert_exit_code(0)
+
+    def assert_failed(self) -> "ConsoleResult":
+        assert self.exit_code != 0, f"Expected a failing exit code.\n{self.output}"
+        return self
+
+    def assert_see(self, text: str) -> "ConsoleResult":
+        assert text in self.output, f"Did not find [{text}] in the output:\n{self.output}"
+        return self
+
+    def assert_dont_see(self, text: str) -> "ConsoleResult":
+        assert text not in self.output, f"Unexpectedly found [{text}] in the output."
+        return self
 
 
 class WebSocketRejected(Exception):
@@ -401,4 +514,4 @@ async def make_client(app: Any, migrate: bool = True, follow_redirects: bool = F
         await app.shutdown()
 
 
-__all__ = ["TestClient", "TestResponse", "make_client", "refresh_database"]
+__all__ = ["ConsoleResult", "TestClient", "TestResponse", "WebSocketConnection", "WebSocketRejected", "WebSocketSession", "make_client", "refresh_database"]

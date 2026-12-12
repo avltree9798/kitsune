@@ -69,7 +69,7 @@ class ConsoleKernel:
 
         for cls in BUILTIN:
             self.register(cls)
-        for cls in self.app.make("_builder.commands"):
+        for cls in [*self.app.make("_builder.commands"), *self.app.extra_commands]:
             self.register(cls)
         self._discover(Path(self.app.app_path("console", "commands")))
         routes = (self.app.route_files or {}).get("commands")
