@@ -20,6 +20,46 @@ logging.addLevelName(LEVELS["emergency"], "EMERGENCY")
 _FMT = logging.Formatter("[%(asctime)s] %(name)s.%(levelname)s: %(message)s")
 
 
+class SlackWebhookHandler(logging.Handler):
+    """Posts records to a Slack incoming webhook from a background thread, so logging never blocks (or fails) a request."""
+
+    COLOURS = {logging.DEBUG: "#9e9e9e", logging.INFO: "#36a64f", logging.WARNING: "#ffb300", logging.ERROR: "#e53935", logging.CRITICAL: "#b71c1c"}
+
+    def __init__(self, url: str, username: str = "Kitsune", emoji: str = ":boom:", timeout: float = 5) -> None:
+        super().__init__()
+        import queue
+        import threading
+
+        self.url, self.username, self.emoji, self.timeout = url, username, emoji, timeout
+        self._queue: "queue.Queue[dict[str, Any] | None]" = queue.Queue()
+        self._thread = threading.Thread(target=self._work, daemon=True, name="kitsune-slack-log")
+        self._thread.start()
+
+    def _work(self) -> None:
+        import httpx
+
+        while (payload := self._queue.get()) is not None:
+            try:
+                httpx.post(self.url, json=payload, timeout=self.timeout)
+            except Exception:                                   # a logging channel that cannot deliver must never take the application down
+                pass
+            self._queue.task_done()
+        self._queue.task_done()
+
+    def emit(self, record: logging.LogRecord) -> None:
+        colour = next((c for level, c in sorted(self.COLOURS.items(), reverse=True) if record.levelno >= level), self.COLOURS[logging.DEBUG])
+        self._queue.put({"username": self.username, "icon_emoji": self.emoji,
+                         "attachments": [{"color": colour, "title": f"{record.levelname}: {record.getMessage()[:200]}", "text": self.format(record)[:3000], "ts": int(record.created)}]})
+
+    def flush(self) -> None:
+        self._queue.join()
+
+    def close(self) -> None:
+        self._queue.put(None)
+        self._thread.join(timeout=self.timeout + 1)
+        super().close()
+
+
 class Channel:
     def __init__(self, name: str, loggers: list[logging.Logger]) -> None:
         self.name = name
@@ -67,10 +107,15 @@ class LogManager:
             for sub in cfg.get("channels", []):
                 loggers.extend(self.channel(sub)._loggers)
             return Channel(name, loggers)
+        if driver == "custom":
+            from kitsune.support.helpers import import_string
+
+            custom = import_string(cfg["via"])(cfg)
+            return Channel(name, [custom] if isinstance(custom, logging.Logger) else list(custom))
         logger = logging.getLogger(f"kitsune.{id(self)}.{name}")
         logger.handlers.clear()
         logger.propagate = False
-        level = LEVELS.get(str(cfg.get("level", "debug")).lower(), logging.DEBUG)
+        level = LEVELS.get(str(cfg.get("level", "critical" if driver == "slack" else "debug")).lower(), logging.DEBUG)
         logger.setLevel(level)
         handler: logging.Handler
         if driver == "single":
@@ -85,6 +130,26 @@ class LogManager:
             handler = logging.StreamHandler(sys.stderr)
         elif driver == "null":
             handler = logging.NullHandler()
+        elif driver == "errorlog":
+            handler = logging.StreamHandler(sys.stderr)
+            handler.setFormatter(logging.Formatter("%(levelname)s: %(message)s"))
+            logger.addHandler(handler)
+            self._handlers.append(handler)
+            return Channel(name, [logger])
+        elif driver == "syslog":
+            address = cfg.get("address", "/dev/log")
+            address = tuple(address) if isinstance(address, (list, tuple)) else address
+            facility = getattr(logging.handlers.SysLogHandler, f"LOG_{str(cfg.get('facility', 'user')).upper()}", logging.handlers.SysLogHandler.LOG_USER)
+            handler = logging.handlers.SysLogHandler(address=address, facility=facility)
+            ident = cfg.get("ident", self.app.make("config").get("app.name", "kitsune"))
+            handler.setFormatter(logging.Formatter(f"{ident}: %(levelname)s %(message)s"))
+            logger.addHandler(handler)
+            self._handlers.append(handler)
+            return Channel(name, [logger])
+        elif driver == "slack":
+            if not cfg.get("url"):
+                raise ValueError(f"The [{name}] Slack log channel needs a webhook 'url'.")
+            handler = SlackWebhookHandler(cfg["url"], cfg.get("username", "Kitsune"), cfg.get("emoji", ":boom:"))
         else:
             raise ValueError(f"Unsupported log driver [{driver}].")
         handler.setFormatter(_FMT)
