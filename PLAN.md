@@ -1,0 +1,125 @@
+# Kitsune (狐) — plan
+
+A Laravel-style web framework for Python, with Pyloquent as its Eloquent.
+CLI: `shokunin` (職人, "master craftsman") — Kitsune's `artisan`. Installer: `kitsune new <name>`.
+
+Status: this plan is written **before** further code. Roughly two-thirds of the framework source exists
+(see §4) but has only been import-checked and smoke-tested in pieces. Nothing is trusted until Phase 1–7 tests pass.
+
+---
+
+## 1. Laravel audit (source: laravel/docs 12.x, read from the repository)
+
+Laravel's documentation has ~75 framework topics. Triage for v0.1:
+
+| Area | Laravel's behaviour worth matching | v0.1 |
+|---|---|---|
+| Request lifecycle | `bootstrap/app.php` builds the app (`Application::configure()->withRouting()->withMiddleware()->withExceptions()->create()`); kernel → providers register then boot → router → middleware pipeline → response | **Yes** (same fluent builder) |
+| Service container & providers | bind/singleton/instance/alias, auto-wiring by type hint, `register()` then `boot()` | **Yes** |
+| Facades | static proxy to container service, swappable for fakes | **Yes** |
+| Routing | verbs, params (`{id?}`, `where*`), names, groups (prefix/name/middleware/controller), resource/apiResource, implicit model binding (`{user:slug}`), fallback, redirect/view routes | **Yes** |
+| Middleware | global / group / alias / parameters (`throttle:60,1`) / controller middleware / exclusion; *terminable* and *priority sorting* | **Yes**, except terminable + sorting (documented gap) |
+| CSRF | session token, `_token` / `X-CSRF-TOKEN` / `X-XSRF-TOKEN`, `except` list, skipped when testing | **Yes** |
+| Controllers, Requests, Responses | resource controllers, invokable, `input/only/except/has/filled`, JSON, redirects with flash | **Yes** |
+| Validation | ~109 rules, `bail/nullable/sometimes`, wildcards, custom messages/attributes, `FormRequest`, rule objects, `after` hooks | **Yes**, ~55 most-used rules; the rest listed as gaps |
+| Session | drivers, flash/old input, `errors` bag shared to views | **Yes** (array + file) |
+| Views / Blade | layouts, escaping, directives | **Yes via Jinja2** (not Blade syntax — deliberate) |
+| Authentication | guards + providers, session & token guards, `attempt`, `Auth::user()`, `auth`/`guest` middleware | **Yes** |
+| Authorisation | gates, policies, `can:` middleware, `authorise()` | **Yes** |
+| Hashing | bcrypt/argon | **Yes** (scrypt/PBKDF2 — stdlib, no C deps) |
+| Errors & logging | Handler `render`/`report`, JSON vs HTML, debug page, channels/stack | **Yes** |
+| Artisan | signature DSL (`{name} {--m|migration}`), `make:*`, `migrate*`, `route:list`, `tinker`, `serve`, closures in `routes/console` | **Yes** |
+| Events, cache, rate limiting | dispatcher + subscribers, `Cache::remember`, named limiters | **Yes** |
+| API resources | `JsonResource`, collections, conditional attributes | **Yes** |
+| Testing | HTTP tests, `actingAs`, fluent JSON assertions, `RefreshDatabase`, `Event::fake` | **Yes** (async client) |
+| Seeding / factories | seeders, `call()`, model factories | **Yes**, via Pyloquent's `Factory` |
+| Queues, mail, notifications, storage, broadcasting, scheduling, localisation, Sanctum/Passport/Socialite, Octane, Cashier… | | **No** — out of scope, listed in README |
+
+Deliberate deviations (Python realities): everything that touches the database is `async`
+(`await request.user()`, `await Auth.attempt()`); routes live in plain Python; config files expose a
+`config = {…}` dict; `where`/`for`-style keyword clashes use a trailing underscore (`except_`, `for_`).
+
+## 2. Pyloquent audit (v0.5.2: source, README, DOCUMENTATION.md, and runtime probes)
+
+**Reuse directly (do not reimplement):** `Model`, `QueryBuilder`, relations (all 11 kinds), `Collection`,
+`SoftDeletes`, events/observers, casts, `ConnectionManager` (+ `transaction()`), `SchemaBuilder`/`Blueprint`,
+`Migration`, `MigrationRunner`, **`MigrationCreator`**, **`migrations.generator.generate_create_migration(s)` and
+`generate_diff_migration`** (model → migration, model-vs-live-DB diff), `Factory`, `CacheManager`/stores, `sync` helpers.
+
+**Gaps and doc-vs-code discrepancies found** (each verified by grep or a runtime probe):
+
+1. **Local scopes are documented but not implemented.** Docs show `Post.published().recent()` with
+   `def scope_published(self, query)`; `grep scope_` finds nothing outside global scopes and the probe raises
+   `AttributeError: published`. → Kitsune needs a shim (metaclass + `QueryBuilder.__getattr__`), or Pyloquent needs the feature.
+2. `Model.boot()` / `super().boot()` (docs: global scopes and `cls.on(...)`) — no `boot` method exists on `Model`. *To verify in Phase 0.*
+3. `migrate:reset` is documented but absent from Pyloquent's CLI; `MigrationRunner.fresh()` only *rolls back then re-runs* (docs say "drop all").
+4. `MigrationRunner` quirks: ran-order uses `ORDER BY executed_at` (second resolution → ties), rollback matches `migration_name in file_path.name` (substring), `_load_migration_class` takes the first `Migration` subclass alphabetically (one class per file).
+5. Timestamps are only maintained if `created_at`/`updated_at` are **declared as fields**.
+6. `paginate()` returns a plain dict, not a paginator object; `MemoryStore.get` returns `None` for both "missing" and "stored None"; `FileStore` uses `pickle` (safe only while the cache dir is private).
+7. Pyloquent's CLI is argparse + a `--config` file; it cannot know about Kitsune's container, so Kitsune wraps the *library* classes, not the CLI.
+8. Docs list `Factory` class-level calls (`UserFactory.create()`, `PostFactory.draft().create()`); runtime behaviour *to verify in Phase 0*.
+
+**Outcome (2026-12-12): fixed upstream and released as Pyloquent 0.6.0** (CI green on 3.10–3.12, 100% coverage, `mypy --strict`).
+Resolved: items 1 (local scopes), 2 (`boot()` + class-level global-scope API), 3 (`migrate:reset`; `fresh()` documented accurately; runner ordering and
+exact-name rollback fixed), 8 (class-level factories), plus the previously unreleased identifier/operator SQL-injection and partial-select fixes.
+Kitsune now requires `pyloquent>=0.6.0` and its scope shim has been deleted.
+Still open, deliberately: `insert_or_ignore()` always returns `True` (drivers disagree on `execute()`'s return value; needs a driver-level change),
+`FileStore` uses `pickle`, `paginate()` returns a dict, timestamps need declared fields. Kitsune's own `migrate:fresh` drops every table
+(SQLite path tested only; other dialects untested here).
+
+## 3. Where my earlier work was wrong
+
+- Wrote my own migration stubs and runner glue without first reading Pyloquent's CLI/generator → duplicated functionality.
+  **Fix:** `make:migration` delegates to `MigrationCreator` (done) and gains `--model` via `generate_create_migration`;
+  add `migrate:diff` via `generate_diff_migration`; `make:model --migration` uses the generator on the new model.
+- Started building before auditing either source. **Fix:** this document, then Phase 0 probes, then code.
+- American spellings (`authorize`, `color`, `unauthorized`, `center`, `normalize`, `serializable`). **Fix:** one sweep in Phase 0; British everywhere, identifiers included (`authorise`, `AuthorisationException`, `AuthorisesRequests`, `colour`).
+- Sloppy leftovers to clean: dead branches in `Container.bind`, `Gate` policy invocation, `Dispatcher._call`, `Router.scoped`, `to_snake_dict`, unused imports.
+
+## 4. Architecture (existing source, `~/dev/kitsune/src/kitsune/`)
+
+`support` (Str, dotenv, helpers, Facade) · `container` · `config` · `foundation` (Application, builder, ServiceProvider) ·
+`http` (Request on Starlette, responses, pipeline, kernel, handler, middleware, controller, resources) ·
+`routing` (Route, Router, action invoker/model binding) · `validation` · `session` · `view` (Jinja2) ·
+`database` (manager, Model shim, Seeder) · `auth` (hash, guards, gate, middleware) · `cache` · `events` · `log` ·
+`console` (signature parser, kernel, ~30 commands) · `testing` · `facades.py` · `helpers.py` · `skeleton/` (empty — not yet written).
+
+Dependencies: `pyloquent` (MIT), `starlette` (BSD-3-Clause, ASGI primitives: the role Symfony HttpFoundation plays for Laravel), `jinja2` (BSD-3-Clause),
+`uvicorn` (BSD-3-Clause, server), `python-multipart` (Apache-2.0, used by Starlette for forms), `httpx` (BSD-3-Clause, test-client transport).
+Everything else is ours.
+
+**Licensing:** all dependencies are permissive and are *declared*, not copied into the tree, so Kitsune can be released under MIT as your own
+framework. Only vendoring their source would oblige us to ship their notices; we don't. The README carries a "Built on" acknowledgement.
+
+## 5. Phases (each ends with passing tests before the next starts)
+
+- **Phase 0, tidy.** Spelling sweep (done); clean the leftovers in §3.
+- **Phase 1, HTTP core.** Container, config, Application/builder, router, pipeline, kernel, handler, `Request`/`Response` on Starlette. Tests: routing
+  (params, constraints, groups, resource, fallback, 404/405), DI, middleware order/params/exclusion, JSON vs HTML errors, body/JSON/form/multipart input.
+- **Phase 2, validation.** Every rule has positive and negative tests; wildcards, `FormRequest`, rule objects, messages.
+- **Phase 3, database.** Model route binding, manager, migrations via Pyloquent (`make:migration --model`, `migrate:diff`), seeders, factories, transactions.
+- **Phase 4, session, CSRF, views (Jinja2).** Flash, old input, errors bag, CSRF accept/reject, layouts, autoescaping (XSS corpus), template helpers
+  (`route()`, `csrf_field()`, `old()`, `errors`).
+- **Phase 5, auth.** Hash, session login/logout, token guard, `auth`/`guest`/`can`, gate and policies, timing-safe failed logins.
+- **Phase 6, console.** Signature parser, `make:*` output imports and runs, path-traversal rejection, `migrate*`, `route:list`.
+- **Phase 7, skeleton and installer.** `kitsune new demo`, `shokunin migrate`, `shokunin serve`, real HTTP check with the generated app's own tests.
+- **Phase 8, docs and licence.** README mirroring Laravel's section names, an explicit "not implemented" list, MIT `LICENSE`, "Built on" notes.
+
+Test strategy: pytest-asyncio; one fixture application (`tests/fixture_app`) through the in-process client, plus a subprocess test booting uvicorn
+against a generated skeleton.
+
+## 6. Security checklist (verified by tests, not assumed)
+
+Session ids validated before touching the filesystem and cookie-signed; CSRF on state-changing web routes;
+Jinja autoescape on; scrypt/PBKDF2 with constant-time compare and dummy-hash on unknown users; `make:*` names
+validated and confined to their base directory; `.env` never served (only `public/` is static); debug traces off unless `APP_DEBUG`.
+
+## 7. Decisions
+
+1. Pyloquent gaps: **done**, fixed upstream, released as 0.6.0, Kitsune depends on it.
+2. **HTTP substrate: Starlette** (final, 2026-12-12). An earlier decision to write it from scratch was reversed once licensing was confirmed: permissive
+   licences, used as dependencies, so Kitsune stays MIT.
+3. **Name and location: `Kitsune` / `shokunin` at `~/dev/kitsune`** (confirmed).
+4. **Views: Jinja2** (final). An earlier "Blade-style compiler" decision was reversed with the same reasoning. A thin Blade-flavoured layer (`@csrf`-style
+   helpers as Jinja globals/extensions) can be added later if wanted.
+5. Migrations: `make:migration --model` and `migrate:diff` wrap Pyloquent's generators (not answered; proceeding as planned).

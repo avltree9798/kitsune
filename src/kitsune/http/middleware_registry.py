@@ -1,0 +1,108 @@
+"""Middleware registry: aliases, groups, and turning route middleware entries into pipes."""
+
+from __future__ import annotations
+
+import inspect
+from typing import Any, Callable
+
+from kitsune.support.helpers import import_string
+
+
+class MiddlewareRegistry:
+    def __init__(self, app: Any) -> None:
+        self.app = app
+        self.aliases: dict[str, Any] = {}
+        self.groups: dict[str, list[Any]] = {}
+        self.global_middleware: list[Any] = []
+
+    # -- configuration (used by ``with_middleware``) --------------------------------------
+    def alias(self, mapping: dict[str, Any]) -> "MiddlewareRegistry":
+        self.aliases.update(mapping)
+        return self
+
+    def append(self, *middleware: Any) -> "MiddlewareRegistry":
+        self.global_middleware.extend(middleware)
+        return self
+
+    def prepend(self, *middleware: Any) -> "MiddlewareRegistry":
+        self.global_middleware[0:0] = middleware
+        return self
+
+    def use(self, middleware: list[Any]) -> "MiddlewareRegistry":
+        self.global_middleware = list(middleware)
+        return self
+
+    def remove(self, *middleware: Any) -> "MiddlewareRegistry":
+        self.global_middleware = [m for m in self.global_middleware if m not in middleware]
+        return self
+
+    def group(self, name: str, middleware: list[Any]) -> "MiddlewareRegistry":
+        self.groups[name] = list(middleware)
+        return self
+
+    def append_to_group(self, name: str, *middleware: Any) -> "MiddlewareRegistry":
+        self.groups.setdefault(name, []).extend(middleware)
+        return self
+
+    def prepend_to_group(self, name: str, *middleware: Any) -> "MiddlewareRegistry":
+        self.groups.setdefault(name, [])[0:0] = middleware
+        return self
+
+    def web(self, append: list[Any] | None = None, prepend: list[Any] | None = None) -> "MiddlewareRegistry":
+        self.groups["web"] = list(prepend or []) + self.groups.get("web", []) + list(append or [])
+        return self
+
+    def api(self, append: list[Any] | None = None, prepend: list[Any] | None = None) -> "MiddlewareRegistry":
+        self.groups["api"] = list(prepend or []) + self.groups.get("api", []) + list(append or [])
+        return self
+
+    # -- resolution --------------------------------------------------------------------------
+    def expand(self, entries: list[Any]) -> list[tuple[Any, tuple[str, ...]]]:
+        out: list[tuple[Any, tuple[str, ...]]] = []
+        for entry in entries:
+            if isinstance(entry, str):
+                name, _, rest = entry.partition(":")
+                params = tuple(p.strip() for p in rest.split(",")) if rest else ()
+                if name in self.groups:
+                    out.extend(self.expand(self.groups[name]))
+                    continue
+                target = self.aliases.get(name)
+                if target is None:
+                    if "." in name or ":" in entry and "." in name:
+                        target = import_string(name)
+                    else:
+                        raise KeyError(f"Middleware [{name}] is not defined.")
+                if isinstance(target, str):
+                    target = import_string(target)
+                out.append((target, params))
+            elif isinstance(entry, (list, tuple)):
+                out.extend(self.expand(list(entry)))
+            else:
+                out.append((entry, ()))
+        seen: set[Any] = set()
+        unique: list[tuple[Any, tuple[str, ...]]] = []
+        for target, params in out:
+            key = (id(target), params)
+            if key in seen:
+                continue
+            seen.add(key)
+            unique.append((target, params))
+        return unique
+
+    def resolve(self, entries: list[Any]) -> list[Callable[[Any, Any], Any]]:
+        return [self._to_pipe(t, p) for t, p in self.expand(entries)]
+
+    def _to_pipe(self, target: Any, params: tuple[str, ...]) -> Callable[[Any, Any], Any]:
+        app = self.app
+
+        async def pipe(request: Any, nxt: Any) -> Any:
+            if inspect.isclass(target):
+                instance = app.make(target)
+                result = instance.handle(request, nxt, *params)
+            elif hasattr(target, "handle"):
+                result = target.handle(request, nxt, *params)
+            else:
+                result = target(request, nxt, *params)
+            return await result if inspect.isawaitable(result) else result
+
+        return pipe

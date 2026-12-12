@@ -1,0 +1,58 @@
+"""Framework default configuration. Files in the app's ``config/`` directory are deep-merged over these."""
+
+DEFAULTS: dict = {
+    "app": {
+        "name": "Kitsune",
+        "env": "production",
+        "debug": False,
+        "url": "http://localhost:8000",
+        "key": None,
+        "timezone": "UTC",
+    },
+    "database": {
+        "default": "sqlite",
+        "connections": {"sqlite": {"driver": "sqlite", "database": ":memory:"}},
+        "migrations": "database/migrations",
+    },
+    "session": {
+        "driver": "file",
+        "lifetime": 120,
+        "cookie": "kitsune_session",
+        "path": "/",
+        "domain": None,
+        "secure": False,
+        "http_only": True,
+        "same_site": "lax",
+        "files": "storage/framework/sessions",
+    },
+    "cache": {
+        "default": "memory",
+        "prefix": "kitsune",
+        "stores": {"memory": {"driver": "memory"}, "file": {"driver": "file", "path": "storage/framework/cache"}},
+    },
+    "auth": {
+        "defaults": {"guard": "web"},
+        "guards": {"web": {"driver": "session", "provider": "users"}},
+        "providers": {"users": {"driver": "model", "model": None}},
+    },
+    "logging": {
+        "default": "stack",
+        "channels": {
+            "stack": {"driver": "stack", "channels": ["single"]},
+            "single": {"driver": "single", "path": "storage/logs/kitsune.log", "level": "debug"},
+            "stderr": {"driver": "stderr", "level": "debug"},
+            "null": {"driver": "null"},
+        },
+    },
+    "hashing": {"driver": "scrypt", "scrypt": {"n": 16384, "r": 8, "p": 1}},
+    "view": {"paths": ["resources/views"]},
+    "cors": {
+        "paths": ["api/*"],
+        "allowed_methods": ["*"],
+        "allowed_origins": ["*"],
+        "allowed_headers": ["*"],
+        "exposed_headers": [],
+        "max_age": 0,
+        "supports_credentials": False,
+    },
+}

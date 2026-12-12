@@ -1,0 +1,4 @@
+kitsune>=0.1.0
+pytest>=8
+pytest-asyncio>=0.23
+faker>=18

@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "kitsune"
+version = "0.1.0"
+description = "Kitsune (狐) — a Laravel-inspired web framework for Python, powered by Pyloquent."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+    "pyloquent>=0.6.0",
+    "starlette>=0.40",      # BSD-3-Clause: HTTP primitives (as Laravel builds on Symfony HttpFoundation)
+    "jinja2>=3.1",          # BSD-3-Clause: template engine
+    "uvicorn>=0.30",        # BSD-3-Clause: ASGI server
+    "python-multipart>=0.0.9",  # Apache-2.0: form/multipart parsing used by Starlette
+    "httpx>=0.27",          # BSD-3-Clause: in-process test client transport
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "faker>=18"]
+
+[project.scripts]
+kitsune = "kitsune.console.installer:main"
+shokunin = "kitsune.console.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+kitsune = ["skeleton/**/*", "skeleton/**/.*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]

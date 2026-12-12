@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ app_name }}{% endblock %}</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; min-height: 100vh; display: grid; place-items: center; background: #fafaf7; color: #2b2b2b; }
+    main { text-align: center; padding: 2rem; }
+    h1 { font-size: 2.5rem; margin: 0 0 .5rem; }
+    .muted { color: #7a7a72; }
+    code { background: #eee; padding: .15rem .4rem; border-radius: 4px; }
+  </style>
+</head>
+<body><main>{% block content %}{% endblock %}</main></body>
+</html>

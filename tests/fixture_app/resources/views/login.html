@@ -1,0 +1,1 @@
+<form method="POST" action="{{ url('/login') }}">{{ csrf_field() }}<input name="email" value="{{ old('email') }}">{% if errors.has('email') %}<span class="err">{{ errors.first('email') }}</span>{% endif %}</form>

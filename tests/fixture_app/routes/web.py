@@ -1,0 +1,37 @@
+from kitsune.facades import Auth, Route
+from kitsune.helpers import redirect, view
+from kitsune.http import Request
+
+
+@Route.get("/")
+async def welcome():
+    return view("welcome", {"name": "Kitsune"})
+
+
+async def login_form():
+    return view("login")
+
+
+async def login(request: Request):
+    data = await request.validate({"email": "required|email", "password": "required"})
+    if await Auth.attempt(data):
+        return redirect("/dashboard")
+    return redirect("/login").with_errors({"email": ["These credentials do not match our records."]}).with_input()
+
+
+async def dashboard(request: Request):
+    user = await request.user()
+    return f"Hello {user.name}"
+
+
+async def logout(request: Request):
+    Auth.logout()
+    request.session.invalidate()
+    return redirect("/")
+
+
+Route.get("/login", login_form).name("login").middleware("guest")
+Route.post("/login", login).middleware("guest")
+Route.get("/dashboard", dashboard).middleware("auth").name("dashboard")
+Route.post("/logout", logout).name("logout")
+Route.get("/users/{user}/posts/{post?}", lambda user, post=None: {"user": user, "post": post}).where_number("user").name("user.posts")
