@@ -6,7 +6,7 @@ import inspect
 from typing import Any, Callable
 
 from kitsune.mail.message import Assembled, Mailable, addresses
-from kitsune.mail.transports import ArrayTransport, FailoverTransport, LogTransport, SmtpTransport, Transport
+from kitsune.mail.transports import ArrayTransport, FailoverTransport, LogTransport, RoundRobinTransport, SmtpTransport, Transport
 from kitsune.queue.job import Job, JobSerialisationError, _decode, _encode, PendingDispatch
 from kitsune.support.helpers import import_string
 
@@ -148,6 +148,23 @@ class MailManager:
             return SmtpTransport(**{k: v for k, v in cfg.items() if k in ("host", "port", "username", "password", "encryption", "timeout", "verify_peer")})
         if driver == "failover":
             return FailoverTransport([self.mailer(n).transport for n in cfg.get("mailers", [])])
+        if driver == "roundrobin":
+            return RoundRobinTransport([self.mailer(n).transport for n in cfg.get("mailers", [])])
+        if driver in ("ses", "mailgun", "postmark", "resend", "sendmail"):
+            from kitsune.mail import api_transports as api
+
+            if driver == "ses":
+                return api.SesTransport(cfg)
+            if driver == "sendmail":
+                return api.SendmailTransport(cfg.get("path", "/usr/sbin/sendmail -i"))
+            secret = cfg.get("secret") or cfg.get("token") or cfg.get("key")
+            if not secret:
+                raise ValueError(f"The [{driver}] mail transport needs a 'secret' (API key).")
+            if driver == "mailgun":
+                return api.MailgunTransport(cfg.get("domain", ""), secret, cfg.get("endpoint", "api.mailgun.net"), cfg.get("scheme", "https"))
+            if driver == "postmark":
+                return api.PostmarkTransport(secret, cfg.get("message_stream"), cfg.get("endpoint", "https://api.postmarkapp.com"))
+            return api.ResendTransport(secret, cfg.get("endpoint", "https://api.resend.com"))
         raise ValueError(f"Unsupported mail transport [{driver}].")
 
     # -- the Laravel API ---------------------------------------------------------------------------------------------

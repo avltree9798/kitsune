@@ -83,3 +83,24 @@ class FailoverTransport(Transport):
             except Exception as exc:
                 last = exc
         raise last if last else RuntimeError("No mail transports configured.")
+
+
+class RoundRobinTransport(Transport):
+    """Spread messages over several transports, each in turn; if the chosen one fails the next is tried (Laravel's ``roundrobin``)."""
+
+    def __init__(self, transports: list[Transport]) -> None:
+        self.transports, self._next = transports, 0
+
+    async def send(self, mime: EmailMessage, recipients: list[str]) -> None:
+        if not self.transports:
+            raise RuntimeError("No mail transports configured.")
+        start, self._next = self._next, (self._next + 1) % len(self.transports)
+        last: Exception | None = None
+        for offset in range(len(self.transports)):
+            try:
+                await self.transports[(start + offset) % len(self.transports)].send(mime, recipients)
+                return
+            except Exception as exc:
+                last = exc
+        assert last is not None
+        raise last
