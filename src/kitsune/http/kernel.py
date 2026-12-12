@@ -33,19 +33,13 @@ class Kernel:
     async def handle_websocket(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
         """A websocket handshake runs the same middleware as HTTP (sessions, auth, throttling); rejection closes before ``accept``."""
         from kitsune.http.request import Request
-        from kitsune.http.websocket import WebSocket, WebSocketDisconnect
+        from kitsune.http.websocket import WebSocket
 
         http_scope = {**scope, "type": "http", "method": "GET", "scheme": "https" if scope.get("scheme") == "wss" else "http"}
         request = Request(http_scope)
         ws = WebSocket(request, scope, receive, send)
         request.state.websocket = ws
-        handler = self.app.make("exception.handler")
-        try:
-            response = await self.handle(request, self.app.make("router").dispatch_websocket)
-        except WebSocketDisconnect:
-            response = Response(b"", 101)
-        except Exception as exc:
-            response = await handler.render_exception(request, exc)
+        response = await self.handle(request, self.app.make("router").dispatch_websocket)    # the pipeline already turns exceptions into responses
         if ws.state == "connecting":                                         # the handler never accepted: the handshake is refused
             await ws.close(1008 if response.status_code < 500 else 1011)
         elif ws.state == "connected":

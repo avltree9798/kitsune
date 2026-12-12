@@ -18,6 +18,7 @@ from kitsune.http.exceptions import (
     ValidationException,
 )
 from kitsune.http.response import BaseResponse, HTMLResponse, JsonResponse, Redirect, Response
+from kitsune.http.websocket import WebSocketDisconnect
 
 
 def _phrase(status: int) -> str:
@@ -29,7 +30,7 @@ def _phrase(status: int) -> str:
 
 class ExceptionHandler:
     dont_report: tuple[type[BaseException], ...] = (
-        HttpException, ValidationException, AuthenticationException, ModelNotFoundException,
+        HttpException, ValidationException, AuthenticationException, ModelNotFoundException, WebSocketDisconnect,
     )
 
     def __init__(self, app: Any) -> None:
@@ -87,6 +88,8 @@ class ExceptionHandler:
                 if out is not None:
                     return out if isinstance(out, BaseResponse) else JsonResponse(out)
 
+        if isinstance(exc, WebSocketDisconnect):             # the client left: the normal end of a socket, not an error
+            return Response(b"", 101)
         if isinstance(exc, StarletteHTTPException):         # raised by Starlette's own parsers (e.g. invalid multipart data)
             exc = HttpException(exc.status_code, str(exc.detail) if exc.detail != HTTPStatus(exc.status_code).phrase else "", dict(exc.headers or {}))
         if isinstance(exc, ModelNotFoundException):

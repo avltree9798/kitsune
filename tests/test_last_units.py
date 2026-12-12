@@ -87,6 +87,9 @@ async def test_router_registrar_and_storage_serve(app, client, tmp_path):
     with pytest.raises(Exception) as caught:
         await serve.action(disk="sealed", path="x.txt")
     assert caught.value.status_code == 404
+    with pytest.raises(Exception) as traversal:
+        await serve.action(disk="open", path="../../etc/passwd")                                    # a served disk still refuses to leave its root
+    assert traversal.value.status_code == 404
 
 
 async def test_queued_listeners_for_string_events_and_event_objects_with_sync_or_async_handlers(app, client):
@@ -236,3 +239,32 @@ async def test_websocket_errors_before_and_after_accepting(app, client):
     async with client.websocket("/late-fail") as ws:
         with pytest.raises(Exception, match="1011"):
             await ws.receive_text()
+
+
+async def test_a_client_leaving_mid_receive_is_not_an_error(app, client):
+    reported = []
+    app.make("exception.handler").report(lambda exc: reported.append(exc))
+    finished = []
+
+    async def waits(ws):
+        await ws.accept()
+        try:
+            await ws.receive_text()
+        finally:
+            finished.append(True)
+
+    Route.websocket("/waits", waits)
+    async with client.websocket("/waits"):
+        pass
+    import asyncio
+
+    await asyncio.sleep(0.05)
+    assert finished == [True] and reported == []
+
+
+async def test_disk_missing_rejects_traversal_in_the_served_route(app, client, tmp_path):
+    from kitsune.storage.disk import PathTraversalError
+
+    disk = app.make("filesystem").disk("local")
+    with pytest.raises(PathTraversalError):
+        disk.path("../../etc/passwd")
