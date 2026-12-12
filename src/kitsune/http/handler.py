@@ -9,6 +9,7 @@ from http import HTTPStatus
 from typing import Any, Callable
 
 from pyloquent.exceptions import ModelNotFoundException
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from kitsune.http.exceptions import (
     AuthenticationException,
@@ -86,6 +87,8 @@ class ExceptionHandler:
                 if out is not None:
                     return out if isinstance(out, BaseResponse) else JsonResponse(out)
 
+        if isinstance(exc, StarletteHTTPException):         # raised by Starlette's own parsers (e.g. invalid multipart data)
+            exc = HttpException(exc.status_code, str(exc.detail) if exc.detail != HTTPStatus(exc.status_code).phrase else "", dict(exc.headers or {}))
         if isinstance(exc, ModelNotFoundException):
             name = getattr(exc.model_class, "__name__", "resource")
             exc = NotFoundHttpException(f"No query results for model [{name}]" + (f" {exc.identifier}" if exc.identifier is not None else ""))
