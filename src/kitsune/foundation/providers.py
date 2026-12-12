@@ -26,6 +26,7 @@ from kitsune.http.middleware import (
 from kitsune.http.middleware_registry import MiddlewareRegistry
 from kitsune.routing.router import Router
 from kitsune.support.crypt import Crypt
+from kitsune.support.process import ProcessManager
 
 
 class UrlGenerator:
@@ -96,6 +97,7 @@ class FoundationServiceProvider(ServiceProvider):
         app.singleton("exception.handler", lambda c: ExceptionHandler(c))
         app.alias("exception.handler", ExceptionHandler)
         app.singleton("kernel", lambda c: Kernel(c))
+        app.singleton("process", lambda c: ProcessManager(c))
         app.singleton("crypt", lambda c: Crypt(c))
         app.alias("crypt", Crypt)
         app.singleton("url", lambda c: UrlGenerator(c))

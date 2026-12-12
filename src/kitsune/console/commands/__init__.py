@@ -12,11 +12,13 @@ from kitsune.console.commands.queue import (
     QueueListen, QueueRestart, QueueRetry, QueueSize, QueueTable, QueueWork, SessionTable,
 )
 
+from kitsune.console.commands.schedule import ScheduleList, ScheduleRun, ScheduleWork
+
 BUILTIN = [
     ListCommand, AboutCommand, InspireCommand, KeyGenerate, RouteList, ConfigShow, Serve, TestCommand, Tinker,
     Migrate, MigrateStatus, MigrateRollback, MigrateReset, MigrateFresh, MigrateRefresh, DbSeed,
     MakeModel, MakeController, MakeRequest, MakeMiddleware, MakeProvider, MakeSeeder, MakeFactory, MakeCommand,
     MakePolicy, MakeResource, MakeEvent, MakeListener, MakeTest, MakeMigration, MigrateDiff,
     CacheClear, CacheTable, NotificationsTable, PasswordResetTable, QueueClear, QueueFailed, QueueFailedTable, QueueFlush, QueueForget,
-    QueueListen, QueueRestart, QueueRetry, QueueSize, QueueTable, QueueWork, SessionTable,
+    QueueListen, QueueRestart, QueueRetry, QueueSize, QueueTable, QueueWork, SessionTable, ScheduleList, ScheduleRun, ScheduleWork,
 ]
