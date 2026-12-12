@@ -198,12 +198,15 @@ async def test_builtin_resolvers_and_provider_options(tmp_path):
     from kitsune.pennant import PennantServiceProvider
 
     manager = FeatureManager(None)
-    manager.define("builtin", len)                                                                       # a callable whose signature cannot be inspected receives the scope
+    manager.define("builtin", max)                                                                       # a callable whose signature cannot be inspected receives the scope
     manager.store = lambda name=None: ArrayStore()
-    assert await manager.resolve_value("builtin", "four") == 4
+    assert await manager.resolve_value("builtin", "four") == "u"
     db_default = Application.configure(tmp_path / "db").with_config({"session.driver": "array", "pennant.database": True}).create()
     db_default.register(PennantServiceProvider)
     assert db_default.make("config").get("pennant.default") == "database"
+    preset = Application.configure(tmp_path / "preset").with_config({"session.driver": "array", "pennant.default": "database"}).create()
+    preset.register(PennantServiceProvider)
+    assert preset.make("config").get("pennant.default") == "database"
     skipped = Application.configure(tmp_path / "skip").with_config({"session.driver": "array"}).create()
     PennantServiceProvider.ignore_migrations = True
     try:
