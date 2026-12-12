@@ -93,6 +93,14 @@ class Mail(Facade):
         return cls.get_facade_root().fake()
 
 
+class Notification(Facade):
+    accessor = "notifications"
+
+    @classmethod
+    def fake(cls) -> Any:
+        return cls.get_facade_root().fake()
+
+
 class RateLimiter(Facade):
     accessor = "rate.limiter"
 
@@ -111,6 +119,6 @@ class Event(Facade):
 
 
 __all__ = [
-    "App", "Auth", "Cache", "Config", "DB", "Event", "Gate", "Hash", "Log", "Bus", "Mail", "Queue", "RateLimiter", "Route", "Schema", "Storage", "Crypt",
+    "App", "Auth", "Cache", "Config", "DB", "Event", "Gate", "Hash", "Log", "Bus", "Mail", "Notification", "Queue", "RateLimiter", "Route", "Schema", "Storage", "Crypt",
     "Session", "Shokunin", "URL", "View",
 ]

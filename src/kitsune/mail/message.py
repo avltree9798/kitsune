@@ -72,6 +72,7 @@ class Content:
     view: str | None = None          # an HTML view
     text: str | None = None          # a plain-text view
     html: str | None = None          # literal HTML
+    plain: str | None = None         # literal plain text (``text`` is the *name* of a text view)
     markdown: str | None = None      # a view containing Markdown
     with_: dict[str, Any] = field(default_factory=dict)
 
@@ -170,6 +171,8 @@ class Mailable:
             html_body = raw_html
         if text:
             text_body = views.make(text, data).render()
+        if content.plain:
+            text_body = content.plain
         if html_body is None and text_body is None:
             raise ValueError(f"{type(self).__name__} has no content: set a view, text, html or markdown.")
         if text_body is None and html_body is not None:
