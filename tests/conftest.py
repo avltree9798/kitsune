@@ -30,8 +30,10 @@ async def client(app):
 
 @pytest.fixture(autouse=True)
 def isolated_environment():
-    """Loading a project's .env in-process writes to os.environ; never let that leak into other tests or their subprocesses."""
-    before = dict(os.environ)
+    """Loading a project's .env in-process writes to os.environ, and `serve` edits sys.path and the working directory: none of it may leak."""
+    environ, path, cwd = dict(os.environ), list(sys.path), os.getcwd()
     yield
     os.environ.clear()
-    os.environ.update(before)
+    os.environ.update(environ)
+    sys.path[:] = path
+    os.chdir(cwd)

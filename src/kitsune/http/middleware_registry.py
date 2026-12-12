@@ -108,7 +108,7 @@ class MiddlewareRegistry:
                     continue
                 target = self.aliases.get(name)
                 if target is None:
-                    if "." in name or ":" in entry and "." in name:
+                    if "." in name:
                         target = import_string(name)
                     else:
                         raise KeyError(f"Middleware [{name}] is not defined.")
