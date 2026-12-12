@@ -10,6 +10,7 @@ from kitsune.console import cli, installer
 from kitsune.console.command import Command, InputError, Output, parse_signature
 from kitsune.console.installer import create_project
 from kitsune.foundation import Application
+from project_isolation import project_modules
 
 
 @pytest.fixture
@@ -193,14 +194,13 @@ def test_find_project_walks_up_and_load_app_runs_the_bootstrap(tmp_path, monkeyp
     monkeypatch.chdir(tmp_path)
     assert cli.main(["list"]) == 1 and "no application found" in capsys.readouterr().err
     monkeypatch.chdir(nested)
-    saved_path, saved_modules = list(sys.path), dict(sys.modules)
+    saved_path = list(sys.path)
     try:
-        assert cli.main(["inspire"]) == 0
-        assert Path.cwd() == path.resolve() and str(path.resolve()) in sys.path[0]
+        with project_modules(path):
+            assert cli.main(["inspire"]) == 0
+        assert Path.cwd() == path.resolve()
     finally:
         sys.path[:] = saved_path
-        for name in set(sys.modules) - set(saved_modules):
-            del sys.modules[name]
         os.chdir(tmp_path)
     assert capsys.readouterr().out.strip()
 

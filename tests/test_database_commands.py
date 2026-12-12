@@ -1,7 +1,5 @@
 """Migration, seeding and table-migration commands, run in-process against a project on SQLite; other dialects with a recording fake."""
-import contextlib
 import io
-import sys
 
 import pytest
 
@@ -9,21 +7,7 @@ from kitsune.console.command import Output
 from kitsune.console.commands.database import _quote, drop_all_tables, merged_migration_path
 from kitsune.console.installer import create_project
 from kitsune.foundation import Application
-
-
-@contextlib.contextmanager
-def project_modules(path):
-    """Import the generated project's own `app`/`database` packages, not the test suite's fixture application of the same names."""
-    names = ("app", "database", "bootstrap", "config", "routes")
-    saved = {m: sys.modules.pop(m) for m in list(sys.modules) if m.split(".")[0] in names}
-    sys.path.insert(0, str(path))
-    try:
-        yield
-    finally:
-        sys.path.remove(str(path))
-        for m in [m for m in sys.modules if m.split(".")[0] in names]:
-            del sys.modules[m]
-        sys.modules.update(saved)
+from project_isolation import project_modules
 
 
 @pytest.fixture
