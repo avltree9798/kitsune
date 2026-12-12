@@ -139,3 +139,57 @@ async def test_dynamodb_increment_gives_up_when_the_counter_keeps_vanishing(aws,
     monkeypatch.setattr(store, "add", lose_every_race)
     with pytest.raises(RuntimeError, match="too much contention"):
         await store.increment("never-created", 1, 60)
+
+
+async def test_memcached_deadlines_shorter_than_its_whole_second_resolution(memcached):
+    await memcached.put("blink", 1, 0.5)                                                           # memcached keeps it for 1s, we know it is stale after 0.5s
+    assert await memcached.get("blink") == 1
+    await asyncio.sleep(0.7)
+    assert await memcached.get("blink") is MISSING and await memcached.ttl("blink") is None
+    stale = json.dumps({"v": "old", "exp": time.time() - 5}).encode()                               # stale by our clock, still held by the server for 100s
+    await memcached._exchange(f"set held 0 100 {len(stale)}\r\n".encode() + stale + b"\r\n")
+    assert await memcached.add("held", "new", 30) is True and await memcached.get("held") == "new"     # replaced although memcached has not evicted the stale entry
+    assert await memcached.add("held", "newer", 30) is False
+    await memcached.put("forever-key", 1, None)
+    assert await memcached.add("forever-key", 2, 30) is False and await memcached.get("forever-key") == 1
+    await memcached.close()
+    await memcached.close()
+
+
+async def test_memcached_add_retries_when_the_key_vanishes_between_requests_and_increments_survive_add_races(memcached, monkeypatch):
+    real_store = memcached._store
+    calls = {"n": 0}
+
+    async def vanish_once(command, key, value, ttl, cas=None):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return "NOT_STORED"
+        return await real_store(command, key, value, ttl, cas)
+
+    monkeypatch.setattr(memcached, "_store", vanish_once)
+    assert await memcached.add("ghost", 1, 30) is True and calls["n"] == 2                          # the second attempt finds the key gone and succeeds
+    calls["n"] = 0
+    assert await memcached.increment("raced", 5, 30) == 5 and calls["n"] == 2                       # the first add loses a race, the loop tries again
+
+
+async def test_dynamodb_flush_follows_pagination(aws):
+    table = await create_table(aws)
+    store = DynamoDbStore({**aws, "table": table})
+    for start in range(0, 230, 40):
+        await asyncio.gather(*(store.put(f"k{i}", i, 60) for i in range(start, min(start + 40, 230))))
+    await store.flush()
+    assert await store.get("k0") is MISSING and await store.get("k229") is MISSING
+
+
+async def test_the_cache_manager_builds_memcached_and_dynamodb_stores(app, aws):
+    table = await create_table(aws)
+    config = app.make("config")
+    config.set("cache.stores.mc", {"driver": "memcached", "host": "127.0.0.1", "port": 51211, "timeout": 2})
+    config.set("cache.stores.dyn", {"driver": "dynamodb", "table": table, **aws})
+    manager = app.make("cache")
+    assert isinstance(manager.store("mc").store, MemcachedStore) and isinstance(manager.store("dyn").store, DynamoDbStore)
+    await manager.store("mc").put("viamanager", 1, 30)
+    await manager.store("dyn").put("viamanager", 2, 30)
+    assert await manager.store("mc").get("viamanager") == 1 and await manager.store("dyn").get("viamanager") == 2
+    await manager.store("mc").flush()
+    await manager.close()

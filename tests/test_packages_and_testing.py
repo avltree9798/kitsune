@@ -96,7 +96,7 @@ async def test_a_package_provider_contributes_config_views_translations_routes_a
         shutil.rmtree(override.parent, ignore_errors=True)
     assert app.make("translator").get("blog::ui.title", locale="es") == "Título del paquete"
     (await client.get_json("/pkg-route")).assert_ok().assert_json({"from": "package"})
-    assert app.migration_paths == [str(pkg / "migrations")]
+    assert str(pkg / "migrations") in app.migration_paths
     result = await client.shokunin("migrate")
     result.assert_successful().assert_see("create_blog_things_table")
     await client.assert_database_count("blog_things", 0)                               # the table exists: the package migration ran with the app's

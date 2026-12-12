@@ -340,14 +340,17 @@ class MemcachedStore(Store):
                 self._writer.close()
                 raise
 
-    async def _fetch(self, key: str, with_cas: bool = False) -> tuple[dict[str, Any], str | None] | None:
+    async def _raw_fetch(self, key: str, with_cas: bool = False) -> tuple[dict[str, Any], str | None] | None:
         header, data = await self._exchange(f"{'gets' if with_cas else 'get'} {self._key(key)}\r\n".encode(), True)
         if header[0] != "VALUE":
             return None
-        entry = json.loads(data)
-        if entry.get("exp") is not None and entry["exp"] <= time.time():
+        return json.loads(data), (header[4] if with_cas and len(header) > 4 else None)
+
+    async def _fetch(self, key: str, with_cas: bool = False) -> tuple[dict[str, Any], str | None] | None:
+        found = await self._raw_fetch(key, with_cas)
+        if found is None or (found[0].get("exp") is not None and found[0]["exp"] <= time.time()):       # our own deadline can be earlier than memcached's whole-second one
             return None
-        return entry, (header[4] if with_cas and len(header) > 4 else None)
+        return found
 
     async def _store(self, command: str, key: str, value: Any, ttl: int | None, cas: str | None = None) -> str:
         data = dumps({"v": value, "exp": _expiry(ttl)}).encode()
@@ -367,10 +370,13 @@ class MemcachedStore(Store):
     async def add(self, key: str, value: Any, ttl: int | None) -> bool:
         if await self._store("add", key, value, ttl) == "STORED":
             return True
-        found = await self._fetch(key, with_cas=True)                                            # an expired-but-not-yet-evicted entry can be replaced
-        if found is None:
+        found = await self._raw_fetch(key, with_cas=True)
+        if found is None:                                                                         # it vanished between the two requests: try once more
             return await self._store("add", key, value, ttl) == "STORED"
-        return False
+        entry, cas = found
+        if entry.get("exp") is None or entry["exp"] > time.time():
+            return False
+        return await self._store("cas", key, value, ttl, cas) == "STORED"                          # expired but not yet evicted: replace it, atomically
 
     async def increment(self, key: str, amount: int, ttl: int | None) -> int:
         async with self._incr_lock:
@@ -497,7 +503,7 @@ class DynamoDbStore(Store):
     async def flush(self) -> None:
         start: dict[str, Any] | None = None
         while True:
-            page = await self._call("Scan", {"TableName": self.table, "ProjectionExpression": "#k", "ExpressionAttributeNames": {"#k": self.key_attr},
+            page = await self._call("Scan", {"TableName": self.table, "ProjectionExpression": "#k", "ExpressionAttributeNames": {"#k": self.key_attr}, "Limit": 100,
                                              **({"ExclusiveStartKey": start} if start else {})})
             items = page.get("Items", [])
             for i in range(0, len(items), 25):
