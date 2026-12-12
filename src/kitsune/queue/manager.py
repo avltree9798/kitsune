@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from kitsune.queue.drivers import DatabaseDriver, Driver, MemoryDriver, RedisDriver, _delay_seconds
+from kitsune.queue.drivers import BeanstalkdDriver, DatabaseDriver, Driver, MemoryDriver, RedisDriver, SqsDriver, _delay_seconds
 from kitsune.queue.events import JobQueued
 from kitsune.queue.failed import FailedJobProvider
 from kitsune.queue.job import Job, deserialise_job, job_path, serialise_job
@@ -50,6 +50,10 @@ class QueueManager:
             return DatabaseDriver(self.app.make("db"), cfg.get("table", "jobs"), cfg.get("database"), retry)
         if driver == "redis":
             return RedisDriver(**{k: v for k, v in cfg.items() if k in ("host", "port", "db", "password", "prefix")}, retry_after=retry)
+        if driver == "sqs":
+            return SqsDriver(cfg, retry)
+        if driver == "beanstalkd":
+            return BeanstalkdDriver(cfg.get("host", "127.0.0.1"), int(cfg.get("port", 11300)), retry)
         raise ValueError(f"Unsupported queue driver [{driver}].")
 
     def default_queue(self, connection: str | None = None) -> str:

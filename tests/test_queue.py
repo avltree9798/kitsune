@@ -1,6 +1,7 @@
 """Jobs, drivers, the worker's retry/failure rules, chains, unique jobs, middleware, batches and the fake."""
 import asyncio
 import datetime as dt
+import json
 import decimal
 import secrets
 import uuid
@@ -188,12 +189,23 @@ class BatchItem(Job):
             raise RuntimeError("bad item")
 
 
-BACKENDS = ["memory", "database", "redis"]
+BACKENDS = ["memory", "database", "redis", "sqs", "beanstalkd"]
 
 
 @pytest.fixture(params=BACKENDS)
-async def backend(request, app, client):
+async def backend(request, app, client, aws):
     cfg = app.make("config")
+    if request.param == "sqs":
+        from kitsune.support.aws import AwsClient
+
+        suffix = f"-{secrets.token_hex(3)}"
+        sqs = AwsClient(aws, "sqs")
+        for name in ("default", "other", "high", "low", "q", "special"):
+            await sqs.request("POST", aws["endpoint"] + "/", headers={"Content-Type": "application/x-amz-json-1.0", "X-Amz-Target": "AmazonSQS.CreateQueue"},
+                              body=json.dumps({"QueueName": name + suffix}).encode())
+        cfg.set("queue.connections.sqs", {"driver": "sqs", "queue": "default", "suffix": suffix, **aws})
+    if request.param == "beanstalkd":
+        cfg.set("queue.connections.beanstalkd", {"driver": "beanstalkd", "host": "127.0.0.1", "port": 51300, "queue": "default"})
     cfg.set("cache.stores.redis.port", 56379)
     cfg.set("cache.stores.redis.prefix", f"q{secrets.token_hex(3)}:")
     cfg.set("queue.connections.redis.port", 56379)
