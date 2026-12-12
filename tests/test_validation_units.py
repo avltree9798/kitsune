@@ -169,7 +169,7 @@ async def test_value_kinds_and_database_access_without_an_application(app, clien
     with pytest.raises(RuntimeError, match="need the application"):
         Validator.make({}, {}).database()
     assert Validator.make({}, {}, app=app).database() is app.make("db")
-    assert Validator.make({}, {}, app=app).db() is app.make("db") and Validator.make({}, {}, app=app).db("sqlite") is not None
+    assert Validator.make({}, {}, app=app).db() is app.make("db") and Validator.make({}, {}, app=app).db(app.make("config").get("database.default")) is not None
     assert Validator.make({}, {}).db() is not None
 
 
