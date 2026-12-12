@@ -8,8 +8,7 @@ class LogServiceProvider(ServiceProvider):
         self.app.alias("log", LogManager)
 
     async def shutdown(self) -> None:
-        if self.app.bound("log"):
-            self.app.make("log").close()
+        self.app.make("log").close()
 
 
 __all__ = ["Channel", "LogManager", "LogServiceProvider"]

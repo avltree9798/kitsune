@@ -120,8 +120,7 @@ class FoundationServiceProvider(ServiceProvider):
         registry.groups.setdefault("api", [])   # like Laravel, both groups always exist
 
     async def shutdown(self) -> None:
-        if self.app.bound("redis"):
-            await self.app.make("redis").close()
+        await self.app.make("redis").close()
 
     def boot(self) -> None:
         app = self.app

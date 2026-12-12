@@ -123,8 +123,7 @@ class QueueManager:
         return await self.connection(connection).clear(queue or self.default_queue(connection))
 
     async def _emit(self, event: Any) -> None:
-        if self.app.bound("events"):
-            await self.app.make("events").dispatch(event)
+        await self.app.make("events").dispatch(event)
 
     def fake(self) -> QueueFake:
         fake = QueueFake()

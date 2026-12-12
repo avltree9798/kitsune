@@ -60,8 +60,7 @@ class Worker:
         self.processed = 0
 
     async def _emit(self, event: Any) -> None:
-        if self.app.bound("events"):
-            await self.app.make("events").dispatch(event)
+        await self.app.make("events").dispatch(event)
 
     async def should_restart(self) -> bool:
         stamp = await self.app.make("cache").store().get("queue:restart")

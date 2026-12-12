@@ -20,12 +20,10 @@ class BroadcastServiceProvider(ServiceProvider):
         route.middleware(*cfg.get("middleware", ["web"])).name("broadcasting.socket")
 
     async def startup(self) -> None:
-        if self.app.bound("broadcast"):
-            await self.app.make("broadcast").start()
+        await self.app.make("broadcast").start()
 
     async def shutdown(self) -> None:
-        if self.app.bound("broadcast"):
-            await self.app.make("broadcast").stop()
+        await self.app.make("broadcast").stop()
 
 
 __all__ = ["BroadcastFake", "BroadcastManager", "BroadcastServiceProvider", "Channel", "ChannelRegistry", "Hub", "PresenceChannel", "PrivateChannel"]

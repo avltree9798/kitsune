@@ -51,8 +51,7 @@ class CacheServiceProvider(ServiceProvider):
         self.app.alias("cache", CacheManager)
 
     async def shutdown(self) -> None:
-        if self.app.bound("cache"):
-            await self.app.make("cache").close()
+        await self.app.make("cache").close()
 
 
 __all__ = [
