@@ -210,3 +210,43 @@ class Tinker(Command):
             run(self.app.shutdown())
             loop.close()
         return 0
+
+
+class Down(Command):
+    signature = ("down {--secret= : A path that grants a bypass cookie} {--retry= : Seconds for the Retry-After header} {--refresh= : Seconds for the Refresh header} "
+                 "{--redirect= : Redirect everything to this URL} {--status=503 : The HTTP status} {--render= : A view to render} {--except=* : Paths that stay available}")
+    description = "Put the application into maintenance mode"
+    boots_services = False
+
+    async def handle(self) -> int:
+        import json
+
+        path = Path(self.app.storage_path("framework", "down"))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        data = {k: v for k, v in {
+            "secret": self.option("secret"), "retry": self.option("retry"), "refresh": self.option("refresh"), "redirect": self.option("redirect"),
+            "status": int(self.option("status") or 503), "render": self.option("render"), "except": self.option("except") or [],
+        }.items() if v not in (None, [])}
+        if data.get("secret") and not re.fullmatch(r"[A-Za-z0-9_-]{4,64}", data["secret"]):
+            self.error("The secret may only contain letters, numbers, dashes and underscores (4-64 characters).")
+            return 1
+        path.write_text(json.dumps(data), encoding="utf-8")
+        self.info("Application is now in maintenance mode.")
+        if data.get("secret"):
+            self.line(f"Bypass: visit /{data['secret']}")
+        return 0
+
+
+class Up(Command):
+    signature = "up"
+    description = "Bring the application out of maintenance mode"
+    boots_services = False
+
+    async def handle(self) -> int:
+        path = Path(self.app.storage_path("framework", "down"))
+        if not path.exists():
+            self.comment("Application is already up.")
+            return 0
+        path.unlink()
+        self.info("Application is now live.")
+        return 0

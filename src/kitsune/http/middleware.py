@@ -2,11 +2,19 @@
 
 from __future__ import annotations
 
+import fnmatch
+import hashlib
+import hmac
+import json
+import os
+import re
 import time
 from typing import Any, Awaitable, Callable
 
-from kitsune.http.exceptions import InvalidSignatureException, ThrottleRequestsException
-from kitsune.http.response import Response
+from starlette.datastructures import Headers
+
+from kitsune.http.exceptions import HttpException, InvalidSignatureException, ThrottleRequestsException
+from kitsune.http.response import HTMLResponse, JsonResponse, Redirect, Response
 from kitsune.support.str import Str
 
 Next = Callable[[Any], Awaitable[Response]]
@@ -195,3 +203,100 @@ class ValidateSignature:
         if not self.app.make("url").has_valid_signature(request):
             raise InvalidSignatureException()
         return await next(request)
+
+
+class TrustProxies:
+    """Honour ``X-Forwarded-Proto/Host/Port`` — but only from peers listed in ``app.trusted_proxies`` (``"*"`` trusts every peer)."""
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def handle(self, request: Any, next: Next, *params: str) -> Response:
+        nets = self.app.make("config").get("app.trusted_proxies", []) or []
+        peer = request.client.host if request.client else None
+        if nets and peer and ("*" in nets or request._trusted_proxies() and _peer_in(peer, request._trusted_proxies())):
+            scope = request.scope
+            proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+            if proto in ("http", "https"):
+                scope["scheme"] = proto
+            host = (request.headers.get("x-forwarded-host") or "").split(",")[0].strip()
+            if host and re.fullmatch(r"[A-Za-z0-9.\-_]+(:\d{1,5})?|\[[0-9A-Fa-f:.]+\](:\d{1,5})?", host):
+                scope["headers"] = [(k, v) for k, v in scope["headers"] if k != b"host"] + [(b"host", host.encode("latin-1"))]
+            request._headers = Headers(scope=scope)
+            request.__dict__.pop("_url", None)                  # recompute the URL with the corrected scheme/host
+        return await next(request)
+
+
+def _peer_in(peer: str, networks: list[Any]) -> bool:
+    import ipaddress
+
+    try:
+        addr = ipaddress.ip_address(peer)
+    except ValueError:
+        return False
+    return any(addr in n for n in networks)
+
+
+class ValidateHost:
+    """Rejects requests whose ``Host`` is not in ``app.trusted_hosts`` (fnmatch patterns), defeating Host-header poisoning."""
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def handle(self, request: Any, next: Next, *params: str) -> Response:
+        patterns = self.app.make("config").get("app.trusted_hosts", []) or []
+        if patterns:
+            host = (request.headers.get("host") or "").rsplit(":", 1)[0].lower() if not (request.headers.get("host") or "").startswith("[") else request.headers.get("host", "").lower()
+            if not any(fnmatch.fnmatchcase(host, p.lower()) for p in patterns):
+                raise HttpException(400, "Invalid host.")
+        return await next(request)
+
+
+class PreventRequestsDuringMaintenance:
+    """While ``storage/framework/down`` exists, answer 503 — except for ``--except`` paths and holders of the secret cookie."""
+
+    COOKIE = "kitsune_maintenance"
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    def _file(self) -> str:
+        return self.app.storage_path("framework", "down")
+
+    def _token(self, secret: str) -> str:
+        from kitsune.support.crypt import derive, parse_key
+
+        key = derive(parse_key(self.app.make("config").get("app.key")), "maintenance")
+        return hmac.new(key, secret.encode(), hashlib.sha256).hexdigest()
+
+    async def handle(self, request: Any, next: Next, *params: str) -> Response:
+        path = self._file()
+        if not os.path.exists(path):
+            return await next(request)
+        try:
+            with open(path, encoding="utf-8") as fh:
+                data = json.load(fh)
+        except (OSError, ValueError):
+            data = {}
+        secret = data.get("secret")
+        if secret and request.url.path.strip("/") == secret:
+            response = Redirect("/")
+            response.set_cookie(self.COOKIE, self._token(secret), max_age=12 * 3600, httponly=True, samesite="lax")
+            return response
+        if secret and hmac.compare_digest(request.cookies.get(self.COOKIE, ""), self._token(secret)):
+            return await next(request)
+        excepts = list(data.get("except", [])) + list(self.app.make("config").get("app.maintenance_except", []) or [])
+        if any(Str.is_(p.strip("/"), request.path()) for p in excepts):
+            return await next(request)
+        if data.get("redirect"):
+            return Redirect(data["redirect"])
+        status = int(data.get("status", 503))
+        headers = {"Retry-After": str(data["retry"])} if data.get("retry") else {}
+        if data.get("refresh"):
+            headers["Refresh"] = str(data["refresh"])
+        if request.expects_json():
+            return JsonResponse({"message": "Service Unavailable"}, status, headers)
+        views = self.app.make("view")
+        if data.get("render") and views.exists(data["render"]):
+            return HTMLResponse(views.make(data["render"], {"status": status}).render(), status, headers)
+        raise HttpException(status, "Service Unavailable", headers)

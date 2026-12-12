@@ -199,12 +199,41 @@ class Application(Container):
 
             await self.ensure_started()
             scope["app"] = self
-            request = await Request.capture(scope, receive, send)
-            response = await self.make("kernel").handle(request)
+            receive = LimitedReceive(receive, int(self.make("config").get("app.max_request_size", 16 * 1024 * 1024)))
+            request = Request(scope, receive, send)
+            try:
+                declared = request.headers.get("content-length", "")
+                if declared.isdigit() and int(declared) > receive._limit:         # refuse before reading a single byte
+                    from kitsune.http.exceptions import HttpException
+
+                    raise HttpException(413, "Payload Too Large")
+                await request.parse()
+            except Exception as exc:                  # malformed or oversized body: render it like any other error
+                response = await self.make("exception.handler").render_exception(request, exc)
+            else:
+                response = await self.make("kernel").handle(request)
             await response(scope, receive, send)
+            await self.make("kernel").terminate(request, response)
         else:  # websockets etc. are not supported yet
             if kind == "websocket":
                 await send({"type": "websocket.close", "code": 1000})
+
+
+class LimitedReceive:
+    """Wraps ASGI ``receive`` and refuses request bodies larger than ``limit`` bytes (413), whether declared or streamed."""
+
+    def __init__(self, receive: Callable, limit: int) -> None:
+        self._receive, self._limit, self._seen = receive, limit, 0
+
+    async def __call__(self) -> dict:
+        message = await self._receive()
+        if message["type"] == "http.request":
+            self._seen += len(message.get("body", b""))
+            if self._seen > self._limit:
+                from kitsune.http.exceptions import HttpException
+
+                raise HttpException(413, "Payload Too Large")
+        return message
 
 
 class ApplicationBuilder:

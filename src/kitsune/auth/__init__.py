@@ -14,7 +14,9 @@ class AuthServiceProvider(ServiceProvider):
         self.app.alias("auth", AuthManager)
         self.app.singleton("gate", lambda c: Gate(c))
         self.app.alias("gate", Gate)
-        self.app.make("middleware.registry").alias({"auth": Authenticate, "guest": RedirectIfAuthenticated, "can": Authorise})
+        registry = self.app.make("middleware.registry")
+        registry.alias({"auth": Authenticate, "guest": RedirectIfAuthenticated, "can": Authorise})
+        registry.priority_list = [*registry.priority_list, Authenticate, Authorise]
 
 
 __all__ = [

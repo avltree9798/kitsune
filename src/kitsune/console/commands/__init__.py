@@ -1,5 +1,5 @@
 from kitsune.console.commands.core import (
-    AboutCommand, ConfigShow, InspireCommand, KeyGenerate, ListCommand, RouteList, Serve, TestCommand, Tinker,
+    AboutCommand, ConfigShow, Down, Up, InspireCommand, KeyGenerate, ListCommand, RouteList, Serve, TestCommand, Tinker,
 )
 from kitsune.console.commands.database import DbSeed, Migrate, MigrateFresh, MigrateRefresh, MigrateReset, MigrateRollback, MigrateStatus
 from kitsune.console.commands.make import (
@@ -15,7 +15,7 @@ from kitsune.console.commands.queue import (
 from kitsune.console.commands.schedule import ScheduleList, ScheduleRun, ScheduleWork
 
 BUILTIN = [
-    ListCommand, AboutCommand, InspireCommand, KeyGenerate, RouteList, ConfigShow, Serve, TestCommand, Tinker,
+    Down, Up, ListCommand, AboutCommand, InspireCommand, KeyGenerate, RouteList, ConfigShow, Serve, TestCommand, Tinker,
     Migrate, MigrateStatus, MigrateRollback, MigrateReset, MigrateFresh, MigrateRefresh, DbSeed,
     MakeModel, MakeController, MakeRequest, MakeMiddleware, MakeProvider, MakeSeeder, MakeFactory, MakeCommand,
     MakePolicy, MakeResource, MakeEvent, MakeListener, MakeTest, MakeMigration, MigrateDiff,

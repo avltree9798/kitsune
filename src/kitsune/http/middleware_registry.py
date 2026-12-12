@@ -14,6 +14,7 @@ class MiddlewareRegistry:
         self.aliases: dict[str, Any] = {}
         self.groups: dict[str, list[Any]] = {}
         self.global_middleware: list[Any] = []
+        self.priority_list: list[Any] = []
 
     # -- configuration (used by ``with_middleware``) --------------------------------------
     def alias(self, mapping: dict[str, Any]) -> "MiddlewareRegistry":
@@ -56,6 +57,29 @@ class MiddlewareRegistry:
         self.groups["api"] = list(prepend or []) + self.groups.get("api", []) + list(append or [])
         return self
 
+    def priority(self, classes: list[Any]) -> "MiddlewareRegistry":
+        """Set the order in which these middleware must run relative to each other, wherever they appear on a route."""
+        self.priority_list = list(classes)
+        return self
+
+    def append_to_priority(self, *classes: Any) -> "MiddlewareRegistry":
+        self.priority_list.extend(classes)
+        return self
+
+    def prepend_to_priority(self, *classes: Any) -> "MiddlewareRegistry":
+        self.priority_list[0:0] = classes
+        return self
+
+    def _sort_by_priority(self, expanded: list[tuple[Any, tuple[str, ...]]]) -> list[tuple[Any, tuple[str, ...]]]:
+        """Re-order the prioritised middleware among *their own slots*; everything else keeps its place."""
+        rank = {id(c): i for i, c in enumerate(self.priority_list)}
+        slots = [i for i, (target, _) in enumerate(expanded) if id(target) in rank]
+        ordered = sorted((expanded[i] for i in slots), key=lambda e: rank[id(e[0])])
+        result = list(expanded)
+        for slot, item in zip(slots, ordered):
+            result[slot] = item
+        return result
+
     # -- resolution --------------------------------------------------------------------------
     def expand(self, entries: list[Any]) -> list[tuple[Any, tuple[str, ...]]]:
         out: list[tuple[Any, tuple[str, ...]]] = []
@@ -87,7 +111,7 @@ class MiddlewareRegistry:
                 continue
             seen.add(key)
             unique.append((target, params))
-        return unique
+        return self._sort_by_priority(unique) if self.priority_list else unique
 
     def resolve(self, entries: list[Any]) -> list[Callable[[Any, Any], Any]]:
         return [self._to_pipe(t, p) for t, p in self.expand(entries)]
@@ -98,6 +122,8 @@ class MiddlewareRegistry:
         async def pipe(request: Any, nxt: Any) -> Any:
             if inspect.isclass(target):
                 instance = app.make(target)
+                if hasattr(instance, "terminate"):
+                    request.state.terminable = [*getattr(request.state, "terminable", []), instance]
                 result = instance.handle(request, nxt, *params)
             elif hasattr(target, "handle"):
                 result = target.handle(request, nxt, *params)

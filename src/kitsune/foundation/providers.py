@@ -18,9 +18,12 @@ from kitsune.http.middleware import (
     ConvertEmptyStringsToNull,
     HandleCors,
     Limit,
+    PreventRequestsDuringMaintenance,
     RateLimiter,
     ThrottleRequests,
     TrimStrings,
+    TrustProxies,
+    ValidateHost,
     ValidateSignature,
 )
 from kitsune.http.middleware_registry import MiddlewareRegistry
@@ -106,7 +109,7 @@ class FoundationServiceProvider(ServiceProvider):
         app.alias("rate.limiter", RateLimiter)
 
         registry: MiddlewareRegistry = app.make("middleware.registry")
-        registry.global_middleware = [ServePublicFiles, AddQueuedCookiesToResponse, HandleCors, TrimStrings, ConvertEmptyStringsToNull]
+        registry.global_middleware = [PreventRequestsDuringMaintenance, TrustProxies, ValidateHost, ServePublicFiles, AddQueuedCookiesToResponse, HandleCors, TrimStrings, ConvertEmptyStringsToNull]
         registry.alias({"throttle": ThrottleRequests, "signed": ValidateSignature, "encrypt.cookies": EncryptCookies})
         registry.groups.setdefault("api", [])   # like Laravel, both groups always exist
 

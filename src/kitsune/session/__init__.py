@@ -14,6 +14,8 @@ class SessionServiceProvider(ServiceProvider):
         registry = self.app.make("middleware.registry")
         registry.group("web", [EncryptCookies, AddQueuedCookiesToResponse, StartSession, VerifyCsrfToken])
         registry.alias({"session": StartSession, "csrf": VerifyCsrfToken})
+        # Whatever order a route lists them in, cookies and the session must be ready before auth, throttling and authorisation run.
+        registry.priority_list = [EncryptCookies, AddQueuedCookiesToResponse, StartSession, VerifyCsrfToken, *registry.priority_list]
 
 
 __all__ = ["SessionManager", "SessionServiceProvider", "StartSession", "Store", "VerifyCsrfToken"]

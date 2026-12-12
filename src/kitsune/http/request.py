@@ -8,8 +8,10 @@ import re
 from typing import TYPE_CHECKING, Any
 
 from starlette.datastructures import UploadFile
+from starlette.formparsers import MultiPartException
 from starlette.requests import Request as StarletteRequest
 
+from kitsune.http.exceptions import HttpException
 from kitsune.support.helpers import blank, data_get, data_has, data_set
 from kitsune.support.str import Str
 
@@ -78,11 +80,15 @@ class Request(StarletteRequest):
     @classmethod
     async def capture(cls, scope: dict, receive: Any, send: Any = _noop_send) -> "Request":
         request = cls(scope, receive, send)
-        await request._parse_body()
-        override = request._input.get("_method") or request.headers.get("x-http-method-override")
-        if override and request.method == "POST" and str(override).upper() in {"PUT", "PATCH", "DELETE"}:
-            scope["method"] = str(override).upper()
+        await request.parse()
         return request
+
+    async def parse(self) -> None:
+        """Read and parse the body (JSON, urlencoded, multipart) and apply ``_method`` spoofing."""
+        await self._parse_body()
+        override = self._input.get("_method") or self.headers.get("x-http-method-override")
+        if override and self.method == "POST" and str(override).upper() in {"PUT", "PATCH", "DELETE"}:
+            self.scope["method"] = str(override).upper()
 
     @classmethod
     def create(cls, path: str = "/", method: str = "GET", query: str = "", headers: dict[str, str] | None = None) -> "Request":
@@ -106,7 +112,10 @@ class Request(StarletteRequest):
                 if isinstance(data, dict):
                     self._input = data
         elif ctype.startswith(("application/x-www-form-urlencoded", "multipart/form-data")):
-            form = await self.form()
+            try:
+                form = await self.form()
+            except MultiPartException as exc:
+                raise HttpException(400, f"Malformed form data: {exc.message}")
             for key, val in form.multi_items():
                 if isinstance(val, UploadFile):
                     if val.filename:

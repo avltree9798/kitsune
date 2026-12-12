@@ -130,6 +130,12 @@ class PendingDispatch:
     def __await__(self) -> Any:
         return self._dispatch().__await__()
 
+    def after_response(self) -> None:
+        """Queue the job only once the response has been sent (inside a request); outside one this raises."""
+        from kitsune.http.context import defer
+
+        defer(self._dispatch)
+
     async def _dispatch(self) -> str | None:
         if not self.enabled:
             return None
