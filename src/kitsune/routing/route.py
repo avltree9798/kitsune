@@ -130,7 +130,7 @@ class Route:
 
         uri = _PARAM.sub(fill, self.uri)
         uri = re.sub(r"/+$", "", uri) or "/"
-        extra = {k: v for k, v in params.items() if k not in used}
+        extra = {k: v for k, v in params.items() if k not in used and v is not None}
         return uri + ("?" + urlencode(extra, doseq=True) if extra else "")
 
     def __repr__(self) -> str:
