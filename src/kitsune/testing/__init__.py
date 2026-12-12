@@ -243,21 +243,31 @@ class TestClient:
         return self
 
     # -- session inspection --------------------------------------------------------------------------------
-    def session(self) -> dict[str, Any]:
+    async def session(self) -> dict[str, Any]:
+        """The server-side session of this client (works with every session driver)."""
+        import inspect
+
         mgr = self.app.make("session")
-        sid = mgr.unsign(self.plain_cookie(mgr.config.get("cookie", "kitsune_session")))
-        raw = mgr.handler().read(sid) if sid else ""
+        name = mgr.config.get("cookie", "kitsune_session")
+        if mgr.config.get("driver") == "cookie":
+            import base64
+
+            raw = base64.urlsafe_b64decode((self.plain_cookie(f"{name}_data") or "").encode()).decode()
+        else:
+            sid = mgr.unsign(self.plain_cookie(name))
+            raw = mgr.handler().read(sid) if sid else ""
+            raw = await raw if inspect.isawaitable(raw) else raw
         return _json.loads(raw) if raw else {}
 
-    def assert_session_has(self, key: str, value: Any = _MISSING) -> None:
-        data = self.session()
+    async def assert_session_has(self, key: str, value: Any = _MISSING) -> None:
+        data = await self.session()
         got = data_get(data, key, _MISSING)
         assert got is not _MISSING, f"Session is missing [{key}]. Keys: {list(data)}"
         if value is not _MISSING:
             assert got == value, f"Session [{key}] is {got!r}, expected {value!r}."
 
-    def assert_session_has_errors(self, *fields: str) -> None:
-        errors = (self.session().get("errors") or {}).get("default", {})
+    async def assert_session_has_errors(self, *fields: str) -> None:
+        errors = ((await self.session()).get("errors") or {}).get("default", {})
         assert errors, "Session has no validation errors."
         for f in fields:
             assert f in errors, f"Session has no error for [{f}]; has {list(errors)}."

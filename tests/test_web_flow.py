@@ -18,7 +18,7 @@ async def test_guest_is_redirected_to_the_named_login_route(client):
 async def test_wrong_credentials_redirect_back_with_errors_and_old_input(client, alice):
     r = await client.post("/login", data={"email": "alice@example.com", "password": "nope"}, headers={"Referer": "http://testserver/login"})
     r.assert_redirect("/login")
-    client.assert_session_has_errors("email")
+    await client.assert_session_has_errors("email")
     page = await client.get("/login")
     page.assert_ok().assert_see("These credentials do not match our records.").assert_see('value="alice@example.com"')
     # flashed data lives for exactly one more request
@@ -28,7 +28,7 @@ async def test_wrong_credentials_redirect_back_with_errors_and_old_input(client,
 async def test_validation_failure_on_a_web_route_redirects_back_with_errors(client):
     r = await client.post("/login", data={"email": "not-an-email"}, headers={"Referer": "http://testserver/login"})
     r.assert_redirect("/login")
-    client.assert_session_has_errors("email", "password")
+    await client.assert_session_has_errors("email", "password")
     (await client.get("/login")).assert_see("must be a valid email address")
 
 

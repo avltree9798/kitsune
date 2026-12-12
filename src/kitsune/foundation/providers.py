@@ -100,7 +100,7 @@ class FoundationServiceProvider(ServiceProvider):
         app.alias("crypt", Crypt)
         app.singleton("url", lambda c: UrlGenerator(c))
         app.alias("url", UrlGenerator)
-        app.singleton("rate.limiter", lambda c: _default_limiter())
+        app.singleton("rate.limiter", lambda c: _default_limiter(c))
         app.alias("rate.limiter", RateLimiter)
 
         registry: MiddlewareRegistry = app.make("middleware.registry")
@@ -129,7 +129,7 @@ class FoundationServiceProvider(ServiceProvider):
             router.prefix(routing.get("api_prefix", "api")).middleware("api").group(app.base_path(routing["api"]))
 
 
-def _default_limiter() -> RateLimiter:
-    limiter = RateLimiter()
+def _default_limiter(app: Any) -> RateLimiter:
+    limiter = RateLimiter(app)
     limiter.for_("api", lambda request: Limit.per_minute(60).by(request.ip() or "unknown"))
     return limiter

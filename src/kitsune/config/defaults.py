@@ -28,7 +28,12 @@ DEFAULTS: dict = {
     "cache": {
         "default": "memory",
         "prefix": "kitsune",
-        "stores": {"memory": {"driver": "memory"}, "file": {"driver": "file", "path": "storage/framework/cache"}},
+        "stores": {
+            "memory": {"driver": "memory"},
+            "file": {"driver": "file", "path": "storage/framework/cache"},
+            "database": {"driver": "database", "table": "cache"},
+            "redis": {"driver": "redis", "host": "127.0.0.1", "port": 6379, "db": 0},
+        },
     },
     "auth": {
         "defaults": {"guard": "web"},

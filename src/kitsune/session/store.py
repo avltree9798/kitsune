@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import inspect
 import json
 import os
 import re
@@ -74,6 +75,73 @@ class FileHandler:
             pass
 
 
+async def _maybe(v: Any) -> Any:
+    return await v if inspect.isawaitable(v) else v
+
+
+class DatabaseHandler:
+    """Sessions in a table (``shokunin session:table``): ``id``, ``payload``, ``last_activity``."""
+
+    def __init__(self, db: Any, table: str, lifetime_minutes: int, connection: str | None = None) -> None:
+        self.db, self.table, self.connection = db, table, connection
+        self.lifetime = lifetime_minutes * 60
+
+    def _q(self) -> Any:
+        return self.db.table(self.table, self.connection)
+
+    async def read(self, sid: str) -> str:
+        row = await self._q().where("id", sid).first()
+        if row is None or row["last_activity"] < time.time() - self.lifetime:
+            return ""
+        return row["payload"]
+
+    async def write(self, sid: str, data: str) -> None:
+        await self._q().where("id", sid).delete()
+        await self._q().insert({"id": sid, "payload": data, "last_activity": int(time.time())})
+
+    async def destroy(self, sid: str) -> None:
+        await self._q().where("id", sid).delete()
+
+
+class CacheHandler:
+    """Sessions in a cache store, which makes Redis (or memcached-style) sessions a one-line configuration."""
+
+    def __init__(self, repository: Any, lifetime_minutes: int) -> None:
+        self.repo, self.lifetime = repository, lifetime_minutes * 60
+
+    async def read(self, sid: str) -> str:
+        return await self.repo.get(f"session:{sid}", "")
+
+    async def write(self, sid: str, data: str) -> None:
+        await self.repo.put(f"session:{sid}", data, self.lifetime)
+
+    async def destroy(self, sid: str) -> None:
+        await self.repo.forget(f"session:{sid}")
+
+
+class CookieHandler:
+    """Keeps the whole session in the (encrypted) cookie: no server storage, ~4 KB limit.
+
+    ``payload`` is the cookie value as it travels, base64url-encoded so it is always cookie-safe (JSON contains quotes and commas,
+    which cookie escaping would otherwise mangle).
+    """
+
+    def __init__(self) -> None:
+        self.payload = ""
+
+    def read(self, sid: str) -> str:
+        try:
+            return base64.urlsafe_b64decode(self.payload.encode()).decode() if self.payload else ""
+        except (ValueError, UnicodeError):
+            return ""                                   # a malformed cookie is an empty session
+
+    def write(self, sid: str, data: str) -> None:
+        self.payload = base64.urlsafe_b64encode(data.encode()).decode()
+
+    def destroy(self, sid: str) -> None:
+        self.payload = ""
+
+
 class Store:
     def __init__(self, name: str, handler: Any, session_id: str | None = None) -> None:
         self.name = name
@@ -81,10 +149,11 @@ class Store:
         self.id = session_id if session_id and _ID.match(session_id) else new_id()
         self.attributes: dict[str, Any] = {}
         self.started = False
+        self._destroy: list[str] = []          # old ids removed at save time, keeping regenerate()/invalidate() synchronous
 
     # -- lifecycle ---------------------------------------------------------------------
-    def start(self) -> bool:
-        raw = self.handler.read(self.id)
+    async def start(self) -> bool:
+        raw = await _maybe(self.handler.read(self.id))
         if raw:
             try:
                 self.attributes = json.loads(raw)
@@ -95,14 +164,17 @@ class Store:
         self.started = True
         return True
 
-    def save(self) -> None:
+    async def save(self) -> None:
         self.age_flash_data()
-        self.handler.write(self.id, json.dumps(self.attributes, default=str))
+        for old in self._destroy:
+            await _maybe(self.handler.destroy(old))
+        self._destroy = []
+        await _maybe(self.handler.write(self.id, json.dumps(self.attributes, default=str)))
         self.started = False
 
     def regenerate(self, destroy: bool = False) -> bool:
         if destroy:
-            self.handler.destroy(self.id)
+            self._destroy.append(self.id)
         self.id = new_id()
         return True
 
@@ -209,6 +281,12 @@ class SessionManager:
             return self._array
         if driver == "file":
             return FileHandler(self.app.resolve_path(cfg.get("files", "storage/framework/sessions")), lifetime)
+        if driver == "database":
+            return DatabaseHandler(self.app.make("db"), cfg.get("table", "sessions"), lifetime, cfg.get("connection"))
+        if driver == "cache":
+            return CacheHandler(self.app.make("cache").store(cfg.get("store")), lifetime)
+        if driver == "cookie":
+            return CookieHandler()
         raise ValueError(f"Unsupported session driver [{driver}].")
 
     def build(self, session_id: str | None = None) -> Store:

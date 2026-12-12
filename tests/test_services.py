@@ -142,18 +142,18 @@ def test_log_channels_write_files_with_context(tmp_path, app):
 
 
 # -- session store -------------------------------------------------------------------------------------------------
-def test_session_store_flash_lifecycle_and_path_safety(tmp_path):
+async def test_session_store_flash_lifecycle_and_path_safety(tmp_path):
     store = Store("s", ArrayHandler(5))
-    store.start()
+    await store.start()
     store.flash("msg", "hi")
     store.put("keep", 1)
-    store.save()
+    await store.save()
     again = Store("s", store.handler, store.id)
-    again.start()
+    await again.start()
     assert again.get("msg") == "hi"            # survives exactly one more request
-    again.save()
+    await again.save()
     third = Store("s", store.handler, store.id)
-    third.start()
+    await third.start()
     assert third.get("msg") is None and third.get("keep") == 1
     # a hostile session id never reaches the filesystem
     handler = FileHandler(str(tmp_path), 5)

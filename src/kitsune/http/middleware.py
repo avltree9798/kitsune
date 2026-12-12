@@ -109,11 +109,11 @@ class Limit:
 
 
 class RateLimiter:
-    """Named limiters + hit counting (fixed window, in-process)."""
+    """Named limiters + fixed-window hit counting, stored in the cache so limits hold across processes (use Redis for a fleet)."""
 
-    def __init__(self) -> None:
+    def __init__(self, app: Any) -> None:
+        self.app = app
         self._limiters: dict[str, Callable[[Any], Limit | list[Limit]]] = {}
-        self._hits: dict[str, tuple[int, float]] = {}
 
     def for_(self, name: str, callback: Callable[[Any], Limit | list[Limit]]) -> None:
         self._limiters[name] = callback
@@ -121,28 +121,27 @@ class RateLimiter:
     def limiter(self, name: str) -> Callable[[Any], Limit | list[Limit]] | None:
         return self._limiters.get(name)
 
-    def hit(self, key: str, decay_seconds: int) -> int:
-        now = time.monotonic()
-        count, reset = self._hits.get(key, (0, now + decay_seconds))
-        if now >= reset:
-            count, reset = 0, now + decay_seconds
-        count += 1
-        self._hits[key] = (count, reset)
-        return count
+    def _cache(self) -> Any:
+        return self.app.make("cache").store(self.app.make("config").get("cache.limiter"))
 
-    def attempts(self, key: str) -> int:
-        count, reset = self._hits.get(key, (0, 0.0))
-        return count if time.monotonic() < reset else 0
+    async def hit(self, key: str, decay_seconds: int) -> int:
+        cache = self._cache()
+        await cache.add(f"{key}:timer", time.time() + decay_seconds, decay_seconds)
+        return await cache.increment(key, 1, decay_seconds)
 
-    def available_in(self, key: str) -> int:
-        _, reset = self._hits.get(key, (0, 0.0))
-        return max(0, int(reset - time.monotonic() + 0.999))
+    async def attempts(self, key: str) -> int:
+        return int(await self._cache().get(key, 0))
 
-    def clear(self, key: str | None = None) -> None:
-        if key is None:
-            self._hits.clear()
-        else:
-            self._hits.pop(key, None)
+    async def available_in(self, key: str) -> int:
+        reset = await self._cache().get(f"{key}:timer", 0)
+        return max(0, int(reset - time.time() + 0.999)) if reset else 0
+
+    async def too_many_attempts(self, key: str, max_attempts: int) -> bool:
+        return await self.attempts(key) >= max_attempts
+
+    async def clear(self, key: str) -> None:
+        await self._cache().forget(key)
+        await self._cache().forget(f"{key}:timer")
 
 
 class ThrottleRequests:
@@ -170,9 +169,9 @@ class ThrottleRequests:
         remaining_after = None
         for i, limit in enumerate(limits):
             key = f"throttle:{i}:{limit.key or request.ip()}"
-            attempts = limiter.hit(key, limit.decay_seconds)
+            attempts = await limiter.hit(key, limit.decay_seconds)
             if attempts > limit.max_attempts:
-                retry = limiter.available_in(key)
+                retry = await limiter.available_in(key)
                 headers = {"Retry-After": str(retry), "X-RateLimit-Limit": str(limit.max_attempts), "X-RateLimit-Remaining": "0"}
                 if limit.response_callback:
                     return limit.response_callback(request, headers)

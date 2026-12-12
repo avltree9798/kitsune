@@ -22,15 +22,22 @@ class StartSession:
         cookie_name = cfg.get("cookie", "kitsune_session")
         sid = manager.unsign(request.cookies.get(cookie_name))
         store = manager.build(sid)
-        store.start()
+        cookie_driver = cfg.get("driver") == "cookie"
+        if cookie_driver:                                    # the session *is* the (encrypted) cookie
+            store.handler.payload = request.cookies.get(f"{cookie_name}_data", "")
+        await store.start()
         request.set_session(store)
 
         response = await next(request)
 
         if request.method == "GET" and not request.ajax() and not request.wants_json() and response.status_code < 400 and not isinstance(response, Redirect):
             store.set_previous_url(request.full_url())
-        store.save()
+        await store.save()
         lifetime = int(cfg.get("lifetime", 120)) * 60
+        if cookie_driver:
+            response.set_cookie(f"{cookie_name}_data", store.handler.payload, max_age=lifetime, path=cfg.get("path", "/"),
+                                domain=cfg.get("domain"), secure=bool(cfg.get("secure", False)), httponly=True,
+                                samesite=str(cfg.get("same_site", "lax")).lower() or None)
         response.set_cookie(
             cookie_name, manager.sign(store.id), max_age=lifetime, path=cfg.get("path", "/"),
             domain=cfg.get("domain"), secure=bool(cfg.get("secure", False)),
