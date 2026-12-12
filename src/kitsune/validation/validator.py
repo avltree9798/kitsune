@@ -9,6 +9,7 @@ from starlette.datastructures import UploadFile
 
 from kitsune.support.helpers import data_get
 from kitsune.validation import rules as R
+from kitsune.validation import rules_extra as RX
 from kitsune.validation.exceptions import ValidationException
 from kitsune.validation.message_bag import MessageBag
 from kitsune.validation.messages import MESSAGES
@@ -38,6 +39,7 @@ class Validator:
         self._errors = MessageBag()
         self._ran = False
         self._validated_keys: list[str] = []
+        self._excluded: set[str] = set()
         self._after: list[Any] = []
 
     # -- public API ----------------------------------------------------------------
@@ -68,6 +70,8 @@ class Validator:
     def validated(self) -> dict[str, Any]:
         out: dict[str, Any] = {}
         for key in self._validated_keys:
+            if key in self._excluded:
+                continue
             val = data_get(self.data, key, MISSING)
             if val is not MISSING:
                 _set_path(out, key.split("."), val)
@@ -87,6 +91,12 @@ class Validator:
 
         mgr = get_manager()
         return mgr if connection is None else mgr.connection(connection)
+
+    def database(self) -> Any:
+        """The application's DatabaseManager."""
+        if self.app is None:
+            raise RuntimeError("Database rules need the application: build the Validator with app=...")
+        return self.app.make("db")
 
     def value_kind(self, attr: str, value: Any) -> str:
         """How size-based rules (min/max/between...) measure ``value``: numeric, file, array or string."""
@@ -190,6 +200,13 @@ class Validator:
         if "nullable" in names and (value is None or value is MISSING):
             if value is None or not names & R.IMPLICIT:
                 return
+        for name, params in parsed:                      # exclude* rules drop the attribute without failing
+            if name in RX.EXCLUDERS and RX.EXCLUDERS[name](self, attr, params):
+                self._excluded.add(attr)
+                return
+            if name == "__object__" and hasattr(params, "excludes") and await _maybe(params.excludes(self, attr)):
+                self._excluded.add(attr)
+                return
         bail = "bail" in names
         blank_str = isinstance(value, str) and value.strip() == ""
         for name, params in parsed:
@@ -281,8 +298,31 @@ class Validator:
             subs["values"] = ", ".join(params[1:])
         if rule.startswith("required_with"):
             subs["values"] = " / ".join(self._display(p) for p in params)
-        if rule in ("in", "not_in", "starts_with", "ends_with", "mimes"):
-            subs["values"] = ", ".join(params)
+        if rule in ("in", "not_in", "starts_with", "ends_with", "mimes", "mimetypes", "extensions", "doesnt_start_with",
+                    "doesnt_end_with", "doesnt_contain", "in_array_keys", "required_array_keys", "prohibited_unless",
+                    "missing_unless", "present_unless"):
+            subs["values"] = ", ".join(params[1:] if rule in ("prohibited_unless", "missing_unless", "present_unless") else params)
+        if rule in ("accepted_if", "declined_if", "missing_if", "present_if", "prohibited_if", "missing_unless", "present_unless",
+                    "prohibited_unless", "prohibited_if_accepted", "prohibited_if_declined", "required_if_accepted",
+                    "required_if_declined", "in_array"):
+            subs["other"] = self._display(params[0])
+            subs["value"] = params[1] if len(params) > 1 else ""
+        if rule == "prohibits":
+            subs["other"] = ", ".join(self._display(x) for x in params)
+        if rule in ("missing_with", "missing_with_all", "present_with", "present_with_all"):
+            subs["values"] = " / ".join(self._display(x) for x in params)
+        if rule == "decimal":
+            subs["decimal"] = params[0] if len(params) < 2 else f"{params[0]}-{params[1]}"
+        if rule == "encoding":
+            subs["encoding"] = params[0] if params else "utf-8"
+        if rule == "multiple_of":
+            subs["value"] = params[0]
+        if rule in ("max_digits",):
+            subs["max"] = params[0]
+        if rule in ("min_digits",):
+            subs["min"] = params[0]
+        if rule == "date_equals":
+            subs["date"] = self._display(params[0]) if self.get_value(params[0]) is not MISSING else params[0]
         if rule == "date_format":
             subs["format"] = params[0]
         if rule in ("after", "before", "after_or_equal", "before_or_equal"):

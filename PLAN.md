@@ -126,3 +126,41 @@ validated and confined to their base directory; `.env` never served (only `publi
 4. **Views: Jinja2** (final). An earlier "Blade-style compiler" decision was reversed with the same reasoning. A thin Blade-flavoured layer (`@csrf`-style
    helpers as Jinja globals/extensions) can be added later if wanted.
 5. Migrations: `make:migration --model` and `migrate:diff` wrap Pyloquent's generators (not answered; proceeding as planned).
+
+---
+
+## 9. Completeness programme (decided 2026-12-12: "there shan't be any missing features", "we must have 100% coverage")
+
+Goal: nothing in the README's "Not implemented" list remains, MySQL and PostgreSQL are exercised for real, and the suite holds **100% line and branch
+coverage** as a CI gate (`--cov-fail-under=100`), as Pyloquent does. Coverage policy: the only exclusion is `kitsune/skeleton/` (project templates, not
+framework code; they are tested by generating a project and running its suite). Code that is genuinely unreachable is deleted, not pragma'd. `# pragma: no cover`
+is allowed only for `if TYPE_CHECKING` blocks and `__main__` guards.
+
+Research findings that shape this: Docker 29 is running and Homebrew has MySQL 8.3/9.3 and PostgreSQL 14 (real database tests are possible); PyPI `kitsune`
+is **taken** (genomics toolkit), so the distribution name is **`kitsune-framework`** (import name stays `kitsune`); `gh` has `repo` + `workflow` scopes;
+Laravel 12 has 109 validation rules and 49 are missing here (see list below); PyPI publishing needs a trusted publisher registered by the owner on pypi.org.
+
+| # | Area | Work | Verified by |
+|---|---|---|---|
+| 1 | Databases | Run the whole suite against SQLite, **MySQL** and **PostgreSQL** (Docker); dialect-aware `drop_all_tables` (FK order / `CASCADE`); lazy connections | `KITSUNE_TEST_DB=mysql\|pgsql` matrix |
+| 2 | Migration tooling | `make:migration --model` and `migrate:diff` via Pyloquent's `generate_create_migration` / `generate_diff_migration` | CLI tests on a live DB |
+| 3 | Validation | The 49 missing rules (`accepted_if`, `active_url`, `anyof`, `ascii`, `contains`, `current_password`, `date_equals`, `decimal`, `declined_if`, `dimensions`, `doesnt_*`, `encoding`, `enum`, `exclude*`, `extensions`, `hex_color`, `in_array*`, `list`, `mac`, `max/min_digits`, `mimetypes`, `missing*`, `multiple_of`, `present_*`, `prohibited_*`, `prohibits`, `required_array_keys`, `required_if_accepted/declined`, `timezone`, `ulid`) | positive + negative test per rule |
+| 4 | Security primitives | `Crypt` (Fernet), `EncryptCookies`, signed URLs (`URL.signed_route`, `signed` middleware), remember-me | tamper/expiry tests |
+| 5 | Storage | `Storage` facade: local + public disks, `storage:link`, put/get/delete/exists/files/url/download, traversal-proof paths, `UploadFile.store()` | traversal corpus |
+| 6 | Cache | tags, `lock()`, database and Redis stores (Redis via Docker), `cache:clear` | per-store matrix |
+| 7 | Rate limiting | persist in the cache store so limits hold across processes | two-app-instance test |
+| 8 | Queues | `Job`, `dispatch`, delay/chain/`on_queue`, `tries`/`backoff`/`failed()`, sync + memory + **database** drivers, `queue:work/failed/retry/flush`, queued listeners | full lifecycle tests |
+| 9 | Mail | `Mailable`, `Mail.to().send()/queue()`, log/array/**SMTP** drivers (SMTP tested against a local server), attachments, `Mail.fake()` | real SMTP sink |
+| 10 | Notifications | `Notification`, `notify()`, mail/database/log channels, read/unread, `Notification.fake()` | |
+| 11 | Scheduling | `Schedule`: cron + fluent frequencies, `without_overlapping`, `schedule:run/work/list` | frozen-clock tests |
+| 12 | Localisation | `lang/<locale>/`, `trans()`/`__()`, `trans_choice`, locale per request, localised validation messages | |
+| 13 | WebSockets + broadcasting | ASGI websocket support, `Route.websocket`, auth, channels, `ShouldBroadcast`, memory + Redis drivers | real uvicorn websocket test |
+| 14 | Auth extras | email verification (`verified`), password reset broker, `MustVerifyEmail` | end-to-end flows |
+| 15 | HTTP internals | terminable middleware, middleware priority sorting, maintenance mode (`down`/`up`), `EncryptCookies` ordering | |
+| 16 | Utility services | `Http` client (+ `fake()`), `Process`, `Concurrency`, `Context`, fluent `Stringable`, `vendor:publish` | |
+| 17 | Console | `make:job/mail/notification/rule/observer/scope/exception/channel`, `queue:*`, `schedule:*`, `down/up`, `cache:clear`, `event:list`, `storage:link` | generated code imports and runs |
+| 18 | Coverage | raise 79% to **100%** (lines + branches), enforce in CI | `--cov-fail-under=100` |
+| 19 | Publish | `kitsune-framework` on PyPI via trusted publishing; GitHub repo `avltree9798/kitsune` with CI (3.10–3.12 × SQLite/MySQL/PostgreSQL) | |
+
+Deliberate non-goals (design decisions, not gaps): Blade *syntax* (views use Jinja2; layouts/components are available through Jinja), Laravel's
+PHP-specific contracts/Pint/Sail/Valet/Homestead/Envoy, and Cashier/Passport/Socialite/Horizon/Telescope/Pulse/Reverb/Octane/Scout (separate Laravel packages, not the framework).

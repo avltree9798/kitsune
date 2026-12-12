@@ -81,22 +81,37 @@ class MigrateReset(Command):
         return 0
 
 
+def _quote(identifier: str, mysql: bool = False) -> str:
+    q = "`" if mysql else '"'
+    return q + identifier.replace(q, q + q) + q
+
+
 async def drop_all_tables(app: Any) -> list[str]:
+    """Drop every table on the default connection, whatever the dialect and however they reference each other."""
     db = app.make("db")
     schema = app.make("schema")
     conn = db.connection()
-    tables = await schema.get_tables()
-    is_sqlite = conn.grammar.__class__.__name__ == "SQLiteGrammar"
-    if is_sqlite:
+    tables = [t for t in await schema.get_tables() if not t.startswith("sqlite_")]
+    dialect = conn.grammar.__class__.__name__
+    if dialect == "SQLiteGrammar":
         await conn.execute("PRAGMA foreign_keys = OFF")
-    try:
-        for t in tables:
-            if t.startswith("sqlite_"):
-                continue
-            await schema.drop_if_exists(t)
-    finally:
-        if is_sqlite:
+        try:
+            for t in tables:
+                await conn.execute(f"DROP TABLE IF EXISTS {_quote(t)}")
+        finally:
             await conn.execute("PRAGMA foreign_keys = ON")
+    elif dialect == "MySQLGrammar":
+        # FOREIGN_KEY_CHECKS is per connection: pin one connection for the whole sequence.
+        async with db.transaction() as pinned:
+            await pinned.execute("SET FOREIGN_KEY_CHECKS = 0")
+            try:
+                for t in tables:
+                    await pinned.execute(f"DROP TABLE IF EXISTS {_quote(t, mysql=True)}")
+            finally:
+                await pinned.execute("SET FOREIGN_KEY_CHECKS = 1")
+    else:  # PostgreSQL: CASCADE removes dependent foreign keys
+        for t in tables:
+            await conn.execute(f"DROP TABLE IF EXISTS {_quote(t)} CASCADE")
     return tables
 
 

@@ -6,6 +6,7 @@ import inspect
 import re
 from typing import Any, Callable
 
+from kitsune.database.coerce import NotCoercible, coerce_for_column
 from kitsune.validation.rules import MISSING
 
 
@@ -56,9 +57,13 @@ class UniqueRule(_DbRule):
 
     async def validate(self, attribute: str, value: Any, fail: Callable[..., None], validator: Any) -> None:
         q, column = self._query(validator, attribute)
-        q = q.where(column, value)
-        if self._ignore is not None:
-            q = q.where(self._id_column, "!=", self._ignore)
+        table = self.table.split(".", 1)[-1]
+        try:
+            q = q.where(column, await coerce_for_column(validator.database(), table, column, value))
+            if self._ignore is not None:
+                q = q.where(self._id_column, "!=", await coerce_for_column(validator.database(), table, self._id_column, self._ignore))
+        except NotCoercible:
+            return                       # cannot collide with an existing value
         if await q.count() > 0:
             fail("The :attribute has already been taken.")
 
@@ -66,11 +71,16 @@ class UniqueRule(_DbRule):
 class ExistsRule(_DbRule):
     async def validate(self, attribute: str, value: Any, fail: Callable[..., None], validator: Any) -> None:
         q, column = self._query(validator, attribute)
-        if isinstance(value, list):
-            uniq = list(dict.fromkeys(value))
-            ok = await q.where_in(column, uniq).count() == len(uniq)
-        else:
-            ok = await q.where(column, value).count() > 0
+        table = self.table.split(".", 1)[-1]
+        db = validator.database()
+        try:
+            if isinstance(value, list):
+                uniq = list(dict.fromkeys([await coerce_for_column(db, table, column, x) for x in value]))
+                ok = await q.where_in(column, uniq).count() == len(uniq)
+            else:
+                ok = await q.where(column, await coerce_for_column(db, table, column, value)).count() > 0
+        except NotCoercible:
+            ok = False
         if not ok:
             fail("The selected :attribute is invalid.")
 
@@ -109,6 +119,73 @@ class RequiredIfRule:
             fail("The :attribute field is required.")
 
 
+class AnyOfRule:
+    """Passes when the value satisfies at least one of several rule sets."""
+
+    def __init__(self, rule_sets: list[Any]) -> None:
+        self.rule_sets = rule_sets
+
+    async def validate(self, attribute: str, value: Any, fail: Callable[..., None], validator: Any) -> None:
+        from kitsune.validation.validator import Validator
+
+        for rules in self.rule_sets:
+            if await Validator(validator.data, {attribute: rules}, app=validator.app).passes():
+                return
+        fail("The :attribute field is invalid.")
+
+
+class _ConditionRule:
+    """Base for ``Rule.exclude_if`` / ``Rule.prohibited_if``: a bool or a (possibly async) callable."""
+
+    implicit = True
+
+    def __init__(self, condition: Any) -> None:
+        self.condition = condition
+
+    async def active(self) -> bool:
+        return bool(await _maybe(self.condition() if callable(self.condition) else self.condition))
+
+
+class ExcludeIfRule(_ConditionRule):
+    async def excludes(self, validator: Any, attribute: str) -> bool:
+        return await self.active()
+
+    def validate(self, attribute: str, value: Any, fail: Callable[..., None], validator: Any) -> None:
+        return None
+
+
+class ProhibitedIfRule(_ConditionRule):
+    async def validate(self, attribute: str, value: Any, fail: Callable[..., None], validator: Any) -> None:
+        if await self.active() and value is not MISSING and value not in (None, "", [], {}):
+            fail("The :attribute field is prohibited.")
+
+
+class DimensionsRule:
+    """Fluent image-dimension constraints: ``Rule.dimensions().min_width(100).ratio(3 / 2)``."""
+
+    def __init__(self) -> None:
+        self.constraints: dict[str, Any] = {}
+
+    def _set(self, key: str, value: Any) -> "DimensionsRule":
+        self.constraints[key] = value
+        return self
+
+    def min_width(self, n: int) -> "DimensionsRule": return self._set("min_width", n)
+    def max_width(self, n: int) -> "DimensionsRule": return self._set("max_width", n)
+    def min_height(self, n: int) -> "DimensionsRule": return self._set("min_height", n)
+    def max_height(self, n: int) -> "DimensionsRule": return self._set("max_height", n)
+    def width(self, n: int) -> "DimensionsRule": return self._set("width", n)
+    def height(self, n: int) -> "DimensionsRule": return self._set("height", n)
+    def ratio(self, r: float) -> "DimensionsRule": return self._set("ratio", r)
+
+    def validate(self, attribute: str, value: Any, fail: Callable[..., None], validator: Any) -> None:
+        from kitsune.validation.rules import RULES
+
+        params = [f"{k}={v}" for k, v in self.constraints.items()]
+        if not RULES["dimensions"](validator, attribute, value, params):
+            fail("The :attribute field has invalid image dimensions.")
+
+
 class Rule:
     """Namespace of fluent rule builders (Laravel's ``Illuminate\\Validation\\Rule``)."""
 
@@ -135,6 +212,22 @@ class Rule:
     @staticmethod
     def required_if(condition: Any) -> RequiredIfRule:
         return RequiredIfRule(condition)
+
+    @staticmethod
+    def any_of(rule_sets: list[Any]) -> AnyOfRule:
+        return AnyOfRule(rule_sets)
+
+    @staticmethod
+    def exclude_if(condition: Any) -> ExcludeIfRule:
+        return ExcludeIfRule(condition)
+
+    @staticmethod
+    def prohibited_if(condition: Any) -> ProhibitedIfRule:
+        return ProhibitedIfRule(condition)
+
+    @staticmethod
+    def dimensions() -> DimensionsRule:
+        return DimensionsRule()
 
 
 class Password:

@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from starlette.requests import Request as StarletteRequest
 
 from kitsune.container import BindingResolutionError, type_hints, unwrap_optional
+from kitsune.database.coerce import NotCoercible, coerce_for_model
 from kitsune.http.exceptions import NotFoundHttpException
 from kitsune.http.response import HTMLResponse, JsonResponse, Response
 
@@ -124,10 +125,14 @@ class ActionInvoker:
 
     @staticmethod
     async def _bind_model(model: type, value: Any, field: str | None) -> Any:
+        key = field or (model.get_route_key_name() if hasattr(model, "get_route_key_name") else getattr(model, "route_key_name", None) or model.__primary_key__)
+        try:
+            value = coerce_for_model(model, key, value)
+        except NotCoercible:
+            raise ModelNotFoundException(model, value)
         if hasattr(model, "resolve_route_binding"):
             found = await model.resolve_route_binding(value, field)
         else:
-            key = field or getattr(model, "route_key_name", None) or model.__primary_key__
             found = await model.where(key, value).first()
         if found is None:
             raise ModelNotFoundException(model, value)

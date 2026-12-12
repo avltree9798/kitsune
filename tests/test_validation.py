@@ -139,3 +139,23 @@ async def test_unique_and_exists_against_the_database(app, client):
     assert await mk({"id": existing}, {"id": "exists:users,id"}).passes()
     assert not await mk({"id": 9999}, {"id": "exists:users,id"}).passes()
     assert await mk({"email": "taken@example.com"}, {"email": [Rule.exists("users", "email")]}).passes()
+
+
+async def test_database_rules_accept_string_ids_from_forms_and_reject_impossible_values(app, client):
+    """Form fields arrive as strings; PostgreSQL will not compare '5' with an integer column, so values are coerced first."""
+    from app.models.user import User
+
+    user = await User.create({"name": "S", "email": "s@example.com", "password": "x"})
+    mk = lambda data, rules: Validator(data, rules, app=app)           # noqa: E731
+    assert await mk({"id": str(user.id)}, {"id": "exists:users,id"}).passes()
+    assert not await mk({"id": "abc"}, {"id": "exists:users,id"}).passes()                 # cannot exist, and must not be a 500
+    assert not await mk({"id": [str(user.id), "9999"]}, {"id": "exists:users,id"}).passes()
+    assert await mk({"id": [str(user.id), str(user.id)]}, {"id": "exists:users,id"}).passes()
+    assert await mk({"id": "abc"}, {"id": "unique:users,id"}).passes()                     # cannot collide
+    assert not await mk({"id": str(user.id)}, {"id": "unique:users,id"}).passes()
+    assert await mk({"email": "s@example.com"}, {"email": "unique:users,email,%d,id" % user.id}).passes()
+    assert await mk({"email": "s@example.com"}, {"email": "unique:users,email,notanumber"}).passes() is False
+    assert await mk({"id": str(user.id)}, {"id": [Rule.exists("users")]}).passes()
+    assert not await mk({"id": "abc"}, {"id": [Rule.exists("users")]}).passes()
+    assert await mk({"id": "abc"}, {"id": [Rule.unique("users")]}).passes()
+    assert await mk({"email": "s@example.com"}, {"email": [Rule.unique("users").ignore(str(user.id))]}).passes()

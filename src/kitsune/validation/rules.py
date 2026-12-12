@@ -12,6 +12,7 @@ from typing import Any, Callable
 
 from starlette.datastructures import UploadFile
 
+from kitsune.database.coerce import NotCoercible, coerce_for_column
 from kitsune.support.helpers import data_get
 
 MISSING = object()
@@ -201,26 +202,11 @@ def file_(v, attr, value, p):
     return isinstance(value, UploadFile)
 
 
-@rule("image")
-def image(v, attr, value, p):
-    return isinstance(value, UploadFile) and (value.content_type or "").startswith("image/")
-
-
-@rule("mimes")
-def mimes(v, attr, value, p):
-    if not isinstance(value, UploadFile) or not value.filename:
-        return False
-    ext = value.filename.rsplit(".", 1)[-1].lower() if "." in value.filename else ""
-    return ext in [x.lower() for x in p]
-
-
 # -- formats ------------------------------------------------------------------------
 _EMAIL = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$")
 
 
-@rule("email")
-def email(v, attr, value, p):
-    return isinstance(value, str) and len(value) <= 254 and _EMAIL.match(value) is not None and ".." not in value
+_EMAIL_UNICODE = re.compile(r"^[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+$")
 
 
 @rule("url")
@@ -450,7 +436,7 @@ for _n, _o in (("after", _op.gt), ("after_or_equal", _op.ge), ("before", _op.lt)
     RULES[_n] = _date_cmp(_o)
 
 
-# -- database -------------------------------------------------------------------------------
+# -- database -------------------------------------------------------------------------------------------
 def _split_table(spec: str) -> tuple[str | None, str]:
     if "." in spec:
         conn, table = spec.split(".", 1)
@@ -458,13 +444,26 @@ def _split_table(spec: str) -> tuple[str | None, str]:
     return None, spec
 
 
+async def _typed(v: Any, table: str, column: str, value: Any) -> Any:
+    """``value`` coerced to the column's type, or raise NotCoercible (it cannot match any row)."""
+    return await coerce_for_column(v.database(), table, column, value)
+
+
 @rule("unique")
 async def unique(v, attr, value, p):
     conn, table = _split_table(p[0])
     column = p[1] if len(p) > 1 and p[1] not in ("", "NULL") else v.plain_attribute(attr)
-    q = v.db(conn).table(table).where(column, value)
+    try:
+        typed = await _typed(v, table, column, value)
+    except NotCoercible:
+        return True                      # cannot collide with an existing value
+    q = v.db(conn).table(table).where(column, typed)
     if len(p) > 2 and p[2] not in ("", "NULL"):
-        q = q.where(p[3] if len(p) > 3 and p[3] else "id", "!=", p[2])
+        id_col = p[3] if len(p) > 3 and p[3] else "id"
+        try:
+            q = q.where(id_col, "!=", await _typed(v, table, id_col, p[2]))
+        except NotCoercible:
+            pass
     for i in range(4, len(p) - 1, 2):
         q = q.where(p[i], p[i + 1])
     return await q.count() == 0
@@ -475,7 +474,10 @@ async def exists(v, attr, value, p):
     conn, table = _split_table(p[0])
     column = p[1] if len(p) > 1 and p[1] not in ("", "NULL") else v.plain_attribute(attr)
     q = v.db(conn).table(table)
-    if isinstance(value, list):
-        uniq = list(dict.fromkeys(value))
-        return await q.where_in(column, uniq).count() == len(uniq)
-    return await q.where(column, value).count() > 0
+    try:
+        if isinstance(value, list):
+            uniq = list(dict.fromkeys([await _typed(v, table, column, x) for x in value]))
+            return await q.where_in(column, uniq).count() == len(uniq)
+        return await q.where(column, await _typed(v, table, column, value)).count() > 0
+    except NotCoercible:
+        return False

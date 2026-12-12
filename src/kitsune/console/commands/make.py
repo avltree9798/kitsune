@@ -246,8 +246,20 @@ class MakeTest(GeneratorCommand):
         return {"Class": cls, "snake": Str.snake(cls).removeprefix("test_")}
 
 
+def resolve_model(path: str) -> Any:
+    """Import a model from ``app.models.post.Post``, ``app.models.post:Post`` or just ``Post`` (-> ``app.models.post.Post``)."""
+    from kitsune.support.helpers import import_string
+
+    if "." not in path and ":" not in path:
+        path = f"app.models.{Str.snake(path)}.{Str.studly(path)}"
+    return import_string(path)
+
+
 class MakeMigration(Command):
-    signature = "make:migration {name : The migration name, e.g. create_posts_table} {--create= : The table to be created} {--table= : The table to migrate}"
+    signature = (
+        "make:migration {name : The migration name, e.g. create_posts_table} {--create= : The table to be created} "
+        "{--table= : The table to migrate} {--model= : Build a create-table migration from a model's fields (Post or app.models.post.Post)}"
+    )
     description = "Create a new migration file"
     boots_services = False
 
@@ -257,24 +269,69 @@ class MakeMigration(Command):
             self.error("Migration names may only contain letters, numbers and underscores.")
             return 1
         name = Str.snake(name)
-        create, table = self.option("create"), self.option("table")
-        if not create and not table:
-            m = re.fullmatch(r"create_(\w+?)_table", name)
-            if m:
-                create = m.group(1)
-            else:
-                m = re.fullmatch(r"(?:add|alter|update|remove|drop)_\w+?_(?:to|from|in)_(\w+?)(?:_table)?", name)
-                if m:
-                    table = m.group(1)
-        for t in (create, table):
-            if t and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", t):
-                self.error("Invalid table name.")
-                return 1
         directory = Path(self.app.base_path(self.app.make("config").get("database.migrations", "database/migrations")))
         if any(directory.glob(f"*_{name}.py")):
             self.error(f"A [{name}] migration already exists.")
             return 1
-        # File naming and stubs come from Pyloquent's MigrationCreator.
-        file = await MigrationCreator(str(directory)).create(name, table=create or table, create=bool(create))
-        self.info(f"Migration [{file.relative_to(self.app.base_path())}] created successfully.")
+        creator = MigrationCreator(str(directory))
+
+        if self.option("model"):
+            from pyloquent.migrations.generator import generate_create_migration
+
+            try:
+                model = resolve_model(self.option("model"))
+            except (ImportError, AttributeError, ValueError) as exc:
+                self.error(f"Cannot load model [{self.option('model')}]: {exc}")
+                return 1
+            file = await creator.create_from_content(name, generate_create_migration(model, name))
+        else:
+            create, table = self.option("create"), self.option("table")
+            if not create and not table:
+                m = re.fullmatch(r"create_(\w+?)_table", name)
+                if m:
+                    create = m.group(1)
+                else:
+                    m = re.fullmatch(r"(?:add|alter|update|remove|drop)_\w+?_(?:to|from|in)_(\w+?)(?:_table)?", name)
+                    if m:
+                        table = m.group(1)
+            for t in (create, table):
+                if t and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", t):
+                    self.error("Invalid table name.")
+                    return 1
+            # File naming and stubs come from Pyloquent's MigrationCreator.
+            file = await creator.create(name, table=create or table, create=bool(create))
+        self.info(f"Migration [{Path(file).relative_to(self.app.base_path())}] created successfully.")
+        return 0
+
+
+class MigrateDiff(Command):
+    signature = "migrate:diff {name : The migration name, e.g. add_color_to_widgets} {--model= : The model to compare with its table}"
+    description = "Generate an alter migration by comparing a model with the live database table"
+
+    async def handle(self) -> int:
+        from pyloquent.migrations.generator import generate_diff_migration, get_table_name
+
+        if not self.option("model"):
+            self.error("The --model option is required.")
+            return 1
+        name = self.argument("name")
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+            self.error("Migration names may only contain letters, numbers and underscores.")
+            return 1
+        try:
+            model = resolve_model(self.option("model"))
+        except (ImportError, AttributeError, ValueError) as exc:
+            self.error(f"Cannot load model [{self.option('model')}]: {exc}")
+            return 1
+        table = get_table_name(model)
+        existing = [row["name"] for row in await self.app.make("schema").get_columns(table)]
+        if not existing:
+            self.warn(f"Table [{table}] does not exist yet; use make:migration --model to create it.")
+            return 1
+        directory = Path(self.app.base_path(self.app.make("config").get("database.migrations", "database/migrations")))
+        if any(directory.glob(f"*_{Str.snake(name)}.py")):
+            self.error(f"A [{Str.snake(name)}] migration already exists.")
+            return 1
+        file = await MigrationCreator(str(directory)).create_from_content(Str.snake(name), generate_diff_migration(model, existing, Str.snake(name)))
+        self.info(f"Migration [{Path(file).relative_to(self.app.base_path())}] created successfully.")
         return 0
