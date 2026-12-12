@@ -51,7 +51,7 @@ jobs:
         run: pip install -e ".[dev,redis,mysql,pgsql]"
 
       - name: Lint (unused imports and names)
-        run: pip install pyflakes && python -m pyflakes src/kitsune --exclude skeleton || true
+        run: pip install pyflakes && find src/kitsune -name '*.py' -not -path '*/skeleton/*' | xargs python -m pyflakes
 
       - name: Tests with the 100% coverage gate (SQLite, Python 3.12)
         if: matrix.database == 'sqlite' && matrix.python-version == '3.12'

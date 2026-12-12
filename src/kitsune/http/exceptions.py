@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from kitsune.validation.exceptions import ValidationException  # noqa: F401  (re-exported for convenience)
+from kitsune.validation.exceptions import ValidationException
+
+__all__ = ["ValidationException", "HttpException", "NotFoundHttpException", "MethodNotAllowedHttpException", "TokenMismatchException", "ThrottleRequestsException",
+           "InvalidSignatureException", "AuthenticationException", "AuthorisationException", "abort", "abort_if", "abort_unless"]
 
 
 class HttpException(Exception):
