@@ -68,10 +68,6 @@ class GeneratorCommand(Command):
     kind = "File"
 
 
-def _module_for(app: Any, path: Path) -> str:
-    return ".".join(path.resolve().relative_to(Path(app.base_path()).resolve()).with_suffix("").parts)
-
-
 class MakeModel(GeneratorCommand):
     signature = "make:model {name : The model class} {--m|migration : Also create a migration} {--c|controller : Also create a controller} {--f|factory : Also create a factory} {--s|seed : Also create a seeder} {--r|resource : Make the controller resourceful} {--a|all : Migration, factory, seeder and controller} {--force : Overwrite}"
     description = "Create a new model class"

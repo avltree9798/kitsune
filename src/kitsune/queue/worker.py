@@ -42,6 +42,10 @@ class JobRunner:
         return layer
 
 
+class QueueConnectionError(RuntimeError):
+    pass
+
+
 def backoff_for(backoff: Any, attempts: int) -> int:
     if isinstance(backoff, (list, tuple)):
         return int(backoff[min(attempts - 1, len(backoff) - 1)]) if backoff else 0
@@ -68,6 +72,10 @@ class Worker:
         """Process jobs until told to stop; returns how many were processed."""
         name = connection or self.manager.default_connection()
         driver = self.manager.connection(name)
+        from kitsune.queue.manager import SyncDriver
+
+        if isinstance(driver, SyncDriver):
+            raise QueueConnectionError(f"The [{name}] queue connection runs jobs immediately, so there is nothing to work. Use the database, redis or memory driver.")
         queues = queues or [self.manager.default_queue(name)]
         began = time.monotonic()
         while True:

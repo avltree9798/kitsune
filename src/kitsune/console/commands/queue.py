@@ -18,18 +18,22 @@ class QueueWork(Command):
     description = "Start processing jobs on the queue"
 
     async def handle(self) -> int:
-        from kitsune.queue.worker import Worker
+        from kitsune.queue.worker import QueueConnectionError, Worker
 
         worker = Worker(self.app)
         max_jobs = 1 if self.option("once") else (int(self.option("max-jobs")) if self.option("max-jobs") else None)
         queues = self.option("queue") or None
         if not self.option("stop-when-empty") and not max_jobs:
             self.info("Processing jobs from the queue.")
-        done = await worker.run(
-            self.argument("connection"), queues, float(self.option("sleep")), max_jobs,
-            float(self.option("max-time")) if self.option("max-time") else None, bool(self.option("stop-when-empty")),
-            int(self.option("tries")) if self.option("tries") else None,
-        )
+        try:
+            done = await worker.run(
+                self.argument("connection"), queues, float(self.option("sleep")), max_jobs,
+                float(self.option("max-time")) if self.option("max-time") else None, bool(self.option("stop-when-empty")),
+                int(self.option("tries")) if self.option("tries") else None,
+            )
+        except QueueConnectionError as exc:
+            self.error(str(exc))
+            return 1
         self.line(f"Processed {done} job(s).")
         return 0
 
