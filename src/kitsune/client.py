@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import fnmatch
 import inspect
-import json as _json
 from typing import Any, Callable
 
 import httpx
@@ -168,27 +167,22 @@ class PendingRequest:
 
     async def send(self, method: str, url: str, params: dict[str, Any] | None = None, data: Any = None) -> HttpResponse:
         target = self._target(url)
-        last: Exception | None = None
-        for attempt in range(1, self._retries + 1):
+        limit, attempt = max(1, self._retries), 0
+        while True:
+            attempt += 1
             try:
                 response = await self.manager._request(self, method, target, params, data)
             except httpx.TransportError as exc:
-                last = exc
-                if self._retry_when and not self._retry_when(exc):
-                    raise
-                if attempt == self._retries:
+                if (self._retry_when and not self._retry_when(exc)) or attempt >= limit:
                     raise
             else:
                 retryable = response.server_error() if self._retry_when is None else self._retry_when(response)
-                if retryable and response.failed() and attempt < self._retries:
-                    last = None
-                else:
+                if not (retryable and response.failed() and attempt < limit):
                     if self._throw:
                         response.throw()
                     return response
             if self._sleep:
                 await asyncio.sleep(self._sleep)
-        raise last if last else RuntimeError("unreachable")  # pragma: no cover
 
 
 class HttpClient:

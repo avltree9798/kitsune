@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 
@@ -30,22 +30,22 @@ def _delay_seconds(delay: Any) -> int:
 
 
 class Driver:
-    async def push(self, queue: str, payload: dict[str, Any], delay: int = 0) -> str:  # pragma: no cover - interface
+    async def push(self, queue: str, payload: dict[str, Any], delay: int = 0) -> str:
         raise NotImplementedError
 
-    async def pop(self, queue: str) -> Reserved | None:  # pragma: no cover
+    async def pop(self, queue: str) -> Reserved | None:
         raise NotImplementedError
 
-    async def delete(self, queue: str, reserved: Reserved) -> None:  # pragma: no cover
+    async def delete(self, queue: str, reserved: Reserved) -> None:
         raise NotImplementedError
 
-    async def release(self, queue: str, reserved: Reserved, delay: int = 0) -> None:  # pragma: no cover
+    async def release(self, queue: str, reserved: Reserved, delay: int = 0) -> None:
         raise NotImplementedError
 
-    async def size(self, queue: str) -> int:  # pragma: no cover
+    async def size(self, queue: str) -> int:
         raise NotImplementedError
 
-    async def clear(self, queue: str) -> int:  # pragma: no cover
+    async def clear(self, queue: str) -> int:
         raise NotImplementedError
 
 

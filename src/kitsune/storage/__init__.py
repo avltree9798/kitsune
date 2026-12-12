@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 
 from kitsune.foundation.provider import ServiceProvider
 from kitsune.http.exceptions import NotFoundHttpException

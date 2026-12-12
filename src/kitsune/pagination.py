@@ -57,7 +57,7 @@ class _Base:
     def __json__(self) -> dict[str, Any]:
         return self.to_dict()
 
-    def to_dict(self) -> dict[str, Any]:  # pragma: no cover - overridden
+    def to_dict(self) -> dict[str, Any]:
         raise NotImplementedError
 
 

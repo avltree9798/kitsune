@@ -7,6 +7,7 @@ import re
 import secrets
 import string
 import uuid as _uuid
+from typing import Any
 import unicodedata
 
 _IRREGULAR = {"person": "people", "man": "men", "child": "children", "mouse": "mice", "goose": "geese", "foot": "feet", "tooth": "teeth"}

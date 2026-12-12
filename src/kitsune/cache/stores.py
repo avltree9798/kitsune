@@ -27,25 +27,25 @@ def dumps(value: Any) -> str:
 class Store:
     """Interface. ``ttl`` is in seconds (``None`` = forever)."""
 
-    async def get(self, key: str) -> Any:             # pragma: no cover - interface
+    async def get(self, key: str) -> Any:
         raise NotImplementedError
 
-    async def put(self, key: str, value: Any, ttl: int | None) -> None:  # pragma: no cover
+    async def put(self, key: str, value: Any, ttl: int | None) -> None:
         raise NotImplementedError
 
-    async def add(self, key: str, value: Any, ttl: int | None) -> bool:  # pragma: no cover
+    async def add(self, key: str, value: Any, ttl: int | None) -> bool:
         raise NotImplementedError
 
-    async def increment(self, key: str, amount: int, ttl: int | None) -> int:  # pragma: no cover
+    async def increment(self, key: str, amount: int, ttl: int | None) -> int:
         raise NotImplementedError
 
-    async def forget(self, key: str) -> bool:  # pragma: no cover
+    async def forget(self, key: str) -> bool:
         raise NotImplementedError
 
-    async def flush(self) -> None:  # pragma: no cover
+    async def flush(self) -> None:
         raise NotImplementedError
 
-    async def ttl(self, key: str) -> float | None:    # pragma: no cover
+    async def ttl(self, key: str) -> float | None:
         raise NotImplementedError
 
 

@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 import json
-import re
 import time
 import uuid
 from datetime import datetime
 from pathlib import Path
-from typing import Any
 
 from kitsune.console.command import Command
 

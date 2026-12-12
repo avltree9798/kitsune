@@ -1,6 +1,8 @@
+import os
 import sys
 from pathlib import Path
 
+import pytest
 import pytest_asyncio
 
 FIXTURE = Path(__file__).parent / "fixture_app"
@@ -24,3 +26,12 @@ async def app():
 async def client(app):
     async with make_client(app) as c:
         yield c
+
+
+@pytest.fixture(autouse=True)
+def isolated_environment():
+    """Loading a project's .env in-process writes to os.environ; never let that leak into other tests or their subprocesses."""
+    before = dict(os.environ)
+    yield
+    os.environ.clear()
+    os.environ.update(before)

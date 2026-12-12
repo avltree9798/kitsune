@@ -10,7 +10,7 @@ from typing import Any
 
 
 class Transport:
-    async def send(self, mime: EmailMessage, recipients: list[str]) -> None:  # pragma: no cover - interface
+    async def send(self, mime: EmailMessage, recipients: list[str]) -> None:
         raise NotImplementedError
 
 

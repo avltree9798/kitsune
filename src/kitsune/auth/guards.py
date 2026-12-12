@@ -52,8 +52,8 @@ class Guard:
         st["user"], st["resolved"] = user, True
         return user
 
-    async def _resolve_user(self) -> Any:  # pragma: no cover - overridden
-        return None
+    async def _resolve_user(self) -> Any:
+        raise NotImplementedError
 
     async def check(self) -> bool:
         return await self.user() is not None

@@ -109,7 +109,7 @@ class Command:
     def name(self) -> str:
         return self.definition.name
 
-    async def handle(self) -> int | None:  # pragma: no cover - overridden
+    async def handle(self) -> int | None:
         raise NotImplementedError
 
     # -- input ----------------------------------------------------------------------------

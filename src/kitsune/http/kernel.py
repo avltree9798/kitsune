@@ -54,8 +54,6 @@ class Kernel:
 
     async def terminate(self, request: Any, response: Response) -> None:
         """After the response is sent: ``terminate()`` on terminable middleware, then deferred callbacks. Errors are logged, never raised."""
-        import inspect
-
         calls = [m.terminate for m in getattr(request.state, "terminable", [])]
         deferred = list(getattr(request.state, "deferred", []))
         for call in calls:

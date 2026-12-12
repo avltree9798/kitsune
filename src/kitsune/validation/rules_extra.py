@@ -10,7 +10,7 @@ import re
 import socket
 import unicodedata
 import zoneinfo
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from typing import Any
 from urllib.parse import urlparse
 
@@ -239,10 +239,7 @@ def _country_zones(code: str) -> set[str]:
 def decimal_(v, attr, value, p):
     if not R.is_numeric(value):
         return False
-    try:
-        places = max(0, -Decimal(str(value).strip()).as_tuple().exponent)  # type: ignore[operator]
-    except InvalidOperation:  # pragma: no cover - is_numeric already rejected these
-        return False
+    places = max(0, -Decimal(str(value).strip()).as_tuple().exponent)  # type: ignore[operator]
     lo = int(p[0])
     return places == lo if len(p) < 2 else lo <= places <= int(p[1])
 

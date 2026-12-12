@@ -57,7 +57,7 @@ class Job:
     job_id: str | None = None
     attempts: int = 0
 
-    async def handle(self) -> Any:        # pragma: no cover - overridden
+    async def handle(self) -> Any:
         raise NotImplementedError
 
     async def failed(self, exception: BaseException) -> None:

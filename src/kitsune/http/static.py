@@ -5,7 +5,6 @@ from __future__ import annotations
 import email.utils
 import hashlib
 import mimetypes
-import os
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 

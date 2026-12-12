@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from kitsune.notifications.message import MailMessage
 
 
 class Notification:
