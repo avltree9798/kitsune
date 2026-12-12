@@ -111,6 +111,7 @@ class FoundationServiceProvider(ServiceProvider):
         app.alias("crypt", Crypt)
         app.singleton("url", lambda c: UrlGenerator(c))
         app.alias("url", UrlGenerator)
+        app.singleton("socialite", lambda c: _socialite(c))
         app.singleton("rate.limiter", lambda c: _default_limiter(c))
         app.alias("rate.limiter", RateLimiter)
 
@@ -147,3 +148,9 @@ def _default_limiter(app: Any) -> RateLimiter:
     limiter = RateLimiter(app)
     limiter.for_("api", lambda request: Limit.per_minute(60).by(request.ip() or "unknown"))
     return limiter
+
+
+def _socialite(app: Any) -> Any:
+    from kitsune.auth.socialite import SocialiteManager
+
+    return SocialiteManager(app)
