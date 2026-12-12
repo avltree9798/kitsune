@@ -25,6 +25,7 @@ CORE_PROVIDERS = [
     "kitsune.cache.CacheServiceProvider",
     "kitsune.database.DatabaseServiceProvider",
     "kitsune.session.SessionServiceProvider",
+    "kitsune.storage.StorageServiceProvider",
     "kitsune.auth.AuthServiceProvider",
     "kitsune.view.ViewServiceProvider",
     "kitsune.console.ConsoleServiceProvider",

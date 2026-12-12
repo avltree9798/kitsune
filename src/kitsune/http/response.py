@@ -11,16 +11,60 @@ from collections import UserList
 from typing import Any
 from urllib.parse import quote
 
-from starlette.responses import (  # noqa: F401  (re-exported)
-    FileResponse,
-    HTMLResponse,
-    PlainTextResponse,
-    RedirectResponse,
-    Response,
-    StreamingResponse,
-)
+from starlette.responses import FileResponse as _FileResponse
+from starlette.responses import HTMLResponse as _HTMLResponse
+from starlette.responses import PlainTextResponse as _PlainTextResponse
+from starlette.responses import RedirectResponse as _RedirectResponse
+from starlette.responses import Response as _Response
+from starlette.responses import StreamingResponse as _StreamingResponse
 
 from kitsune.http.context import current_request
+
+
+BaseResponse = _Response   # the class every response (ours and Starlette's) derives from; use it for isinstance checks
+
+
+class _Fluent:
+    """Laravel's response helpers: ``response.with_cookie(...)``, ``.with_header(...)``."""
+
+    headers: Any
+
+    def with_cookie(self, spec: Any) -> Any:
+        spec.apply(self)
+        return self
+
+    def with_header(self, name: str, value: str) -> Any:
+        self.headers[name] = value
+        return self
+
+    def with_headers(self, headers: dict[str, str]) -> Any:
+        for k, v in headers.items():
+            self.headers[k] = v
+        return self
+
+
+class Response(_Fluent, _Response):
+    pass
+
+
+class HTMLResponse(_Fluent, _HTMLResponse):
+    pass
+
+
+class PlainTextResponse(_Fluent, _PlainTextResponse):
+    pass
+
+
+class StreamingResponse(_Fluent, _StreamingResponse):
+    pass
+
+
+class FileResponse(_Fluent, _FileResponse):
+    pass
+
+
+class RedirectResponse(_Fluent, _RedirectResponse):
+    pass
 
 
 def json_default(o: Any) -> Any:

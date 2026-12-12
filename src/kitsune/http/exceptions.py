@@ -36,6 +36,11 @@ class ThrottleRequestsException(HttpException):
         super().__init__(429, message, headers)
 
 
+class InvalidSignatureException(HttpException):
+    def __init__(self, message: str = "Invalid signature.") -> None:
+        super().__init__(403, message)
+
+
 class AuthenticationException(Exception):
     def __init__(self, message: str = "Unauthenticated.", guards: list[str] | None = None, redirect_to: str | None = None) -> None:
         super().__init__(message)

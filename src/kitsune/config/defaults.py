@@ -44,6 +44,14 @@ DEFAULTS: dict = {
             "null": {"driver": "null"},
         },
     },
+    "filesystems": {
+        "default": "local",
+        "disks": {
+            "local": {"driver": "local", "root": "storage/app", "serve": True},
+            "public": {"driver": "local", "root": "storage/app/public", "url": "/storage", "visibility": "public"},
+        },
+        "links": {"public/storage": "storage/app/public"},
+    },
     "hashing": {"driver": "scrypt", "scrypt": {"n": 16384, "r": 8, "p": 1}},
     "view": {"paths": ["resources/views"]},
     "cors": {

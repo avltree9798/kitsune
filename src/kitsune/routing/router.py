@@ -70,9 +70,23 @@ class RouteRegistrar:
             def registered(*a: Any, **kw: Any) -> Any:
                 self._router._push_group(self._attrs)
                 try:
-                    return target(*a, **kw)
+                    result = target(*a, **kw)
                 finally:
                     self._router._pop_group()
+                if callable(result) and not isinstance(result, (Route, ResourceRegistration)):
+                    # decorator form (``@Route.middleware("web").get("/x")``): the route is registered later,
+                    # so the group must be active again at that moment.
+                    decorator = result
+
+                    def within_group(fn: Any) -> Any:
+                        self._router._push_group(self._attrs)
+                        try:
+                            return decorator(fn)
+                        finally:
+                            self._router._pop_group()
+
+                    return within_group
+                return result
 
             return registered
         raise AttributeError(verb)

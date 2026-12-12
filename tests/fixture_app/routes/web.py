@@ -13,8 +13,8 @@ async def login_form():
 
 
 async def login(request: Request):
-    data = await request.validate({"email": "required|email", "password": "required"})
-    if await Auth.attempt(data):
+    data = await request.validate({"email": "required|email", "password": "required", "remember": "nullable"})
+    if await Auth.attempt({"email": data["email"], "password": data["password"]}, remember=bool(data.get("remember"))):
         return redirect("/dashboard")
     return redirect("/login").with_errors({"email": ["These credentials do not match our records."]}).with_input()
 
@@ -25,7 +25,7 @@ async def dashboard(request: Request):
 
 
 async def logout(request: Request):
-    Auth.logout()
+    await Auth.logout()
     request.session.invalidate()
     return redirect("/")
 

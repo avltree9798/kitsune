@@ -1,4 +1,5 @@
 from kitsune.foundation.provider import ServiceProvider
+from kitsune.http.cookies import AddQueuedCookiesToResponse, EncryptCookies
 from kitsune.session.middleware import StartSession, VerifyCsrfToken
 from kitsune.session.store import SessionManager, Store
 
@@ -11,7 +12,7 @@ class SessionServiceProvider(ServiceProvider):
 
         self.app.singleton("session.store", lambda c: CurrentSession())
         registry = self.app.make("middleware.registry")
-        registry.group("web", [StartSession, VerifyCsrfToken])
+        registry.group("web", [EncryptCookies, AddQueuedCookiesToResponse, StartSession, VerifyCsrfToken])
         registry.alias({"session": StartSession, "csrf": VerifyCsrfToken})
 
 

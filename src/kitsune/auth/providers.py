@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 from typing import Any
 
+from kitsune.database.coerce import NotCoercible, coerce_for_model
 from kitsune.support.helpers import import_string
 
 # A throwaway hash so failed look-ups cost the same as real ones (mitigates user-enumeration timing).
@@ -27,6 +28,12 @@ class ModelUserProvider:
         return self._model
 
     async def retrieve_by_id(self, identifier: Any) -> Any:
+        """Find a user by key. Identifiers arriving from cookies are strings, which PostgreSQL will not compare with an integer."""
+        pk = self.model.__primary_key__
+        try:
+            identifier = coerce_for_model(self.model, pk if isinstance(pk, str) else pk[0], identifier)
+        except NotCoercible:
+            return None
         return await self.model.find(identifier)
 
     async def retrieve_by_credentials(self, credentials: dict[str, Any]) -> Any:

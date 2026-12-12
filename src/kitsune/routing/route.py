@@ -120,7 +120,8 @@ class Route:
                     v = v.get_route_key()
                 elif hasattr(v, "get_key"):
                     v = v.get_key()
-                return quote(str(v), safe="")
+                catch_all = name in self.wheres and self.wheres[name] in (".*", ".+")
+                return quote(str(v), safe="/" if catch_all else "")        # a catch-all segment may contain slashes
             if name in self.defaults:
                 return quote(str(self.defaults[name]), safe="")
             if optional:

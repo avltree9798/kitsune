@@ -216,16 +216,10 @@ class SessionManager:
 
     # -- signed cookie ----------------------------------------------------------------------------------------
     def _key(self) -> bytes | None:
-        key = self.app.make("config").get("app.key")
-        if not key:
-            return None
-        key = str(key)
-        if key.startswith("base64:"):
-            try:
-                return base64.b64decode(key[7:])
-            except ValueError:
-                return key.encode()
-        return key.encode()
+        from kitsune.support.crypt import derive, parse_key
+
+        raw = self.app.make("config").get("app.key")
+        return derive(parse_key(raw), "session") if raw else None
 
     def sign(self, session_id: str) -> str:
         key = self._key()

@@ -65,6 +65,14 @@ class Shokunin(Facade):
     accessor = "console"
 
 
+class Storage(Facade):
+    accessor = "filesystem"
+
+
+class Crypt(Facade):
+    accessor = "crypt"
+
+
 class RateLimiter(Facade):
     accessor = "rate.limiter"
 
@@ -83,6 +91,6 @@ class Event(Facade):
 
 
 __all__ = [
-    "App", "Auth", "Cache", "Config", "DB", "Event", "Gate", "Hash", "Log", "RateLimiter", "Route", "Schema",
+    "App", "Auth", "Cache", "Config", "DB", "Event", "Gate", "Hash", "Log", "RateLimiter", "Route", "Schema", "Storage", "Crypt",
     "Session", "Shokunin", "URL", "View",
 ]

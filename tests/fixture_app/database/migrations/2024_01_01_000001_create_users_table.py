@@ -9,6 +9,7 @@ class CreateUsersTable(Migration):
             t.string("email").unique(),
             t.string("password"),
             t.string("api_token").nullable().unique(),
+            t.string("remember_token", 100).nullable(),
             t.timestamps(),
         ))
 

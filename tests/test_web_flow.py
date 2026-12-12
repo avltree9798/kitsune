@@ -42,9 +42,9 @@ async def test_login_then_dashboard_then_logout(client, alice):
 
 async def test_session_id_is_regenerated_on_login(client, alice):
     await client.get("/login")
-    before = client.cookie("kitsune_session")
+    before = client.plain_cookie("kitsune_session")
     await client.post("/login", data={"email": "alice@example.com", "password": "secret-pw"})
-    after = client.cookie("kitsune_session")
+    after = client.plain_cookie("kitsune_session")
     assert before and after and before.split(".")[0] != after.split(".")[0]   # defeats session fixation
 
 
@@ -52,7 +52,9 @@ async def test_session_cookie_is_httponly_samesite_and_signed(client):
     r = await client.get("/login")
     cookie = r.headers["set-cookie"]
     assert "HttpOnly" in cookie and "samesite=lax" in cookie.lower()
-    assert "." in client.cookie("kitsune_session")          # id.signature
+    raw, plain = client.cookie("kitsune_session"), client.plain_cookie("kitsune_session")
+    assert raw != plain and raw.startswith("gAAAA")           # encrypted in the browser...
+    assert len(plain.split(".")[0]) == 40 and "." in plain    # ...and a signed id inside
 
 
 async def test_tampered_session_cookie_gets_a_fresh_session(client, alice):

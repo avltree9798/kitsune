@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from typing import Any, Awaitable, Callable
 
-from kitsune.http.exceptions import ThrottleRequestsException
+from kitsune.http.exceptions import InvalidSignatureException, ThrottleRequestsException
 from kitsune.http.response import Response
 from kitsune.support.str import Str
 
@@ -184,3 +184,15 @@ class ThrottleRequests:
             response.headers["X-RateLimit-Limit"] = str(remaining_after[0])
             response.headers["X-RateLimit-Remaining"] = str(remaining_after[1])
         return response
+
+
+class ValidateSignature:
+    """``signed``: only allow URLs produced by ``URL.signed_route`` / ``temporary_signed_route`` that are untampered and unexpired."""
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def handle(self, request: Any, next: Next, *params: str) -> Response:
+        if not self.app.make("url").has_valid_signature(request):
+            raise InvalidSignatureException()
+        return await next(request)

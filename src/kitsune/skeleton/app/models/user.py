@@ -10,12 +10,13 @@ from kitsune.database import Model
 class User(Authenticatable, Model):
     __table__ = "users"
     __fillable__ = ["name", "email", "password"]
-    __hidden__ = ["password", "api_token"]
+    __hidden__ = ["password", "api_token", "remember_token"]
 
     id: Optional[int] = None
     name: str
     email: str
     password: str = ""
     api_token: Optional[str] = None
+    remember_token: Optional[str] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None

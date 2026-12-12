@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import hmac
 import inspect
+import secrets
 from typing import Any, Callable
 
 from kitsune.http.context import current_request
+from kitsune.http.cookies import Cookie, forget_cookie, queue_cookie
 
 _FALLBACK_STATE: dict[str, dict[str, Any]] = {}
 
@@ -67,9 +70,15 @@ class Guard:
 
 
 class SessionGuard(Guard):
+    REMEMBER_MINUTES = 60 * 24 * 365 * 5
+
     @property
     def session_key(self) -> str:
         return f"login_{self.name}"
+
+    @property
+    def remember_cookie(self) -> str:
+        return f"remember_{self.name}"
 
     def _session(self) -> Any:
         req = current_request()
@@ -82,35 +91,61 @@ class SessionGuard(Guard):
         if req is None or not req.has_session():
             return None
         ident = req.session.get(self.session_key)
-        return await self.provider.retrieve_by_id(ident) if ident is not None else None
+        if ident is not None:
+            return await self.provider.retrieve_by_id(ident)
+        return await self._user_from_remember_cookie(req)
 
-    def login(self, user: Any) -> None:
+    async def _user_from_remember_cookie(self, req: Any) -> Any:
+        raw = req.cookies.get(self.remember_cookie)
+        if not raw or "|" not in raw:
+            return None
+        ident, _, token = raw.partition("|")
+        user = await self.provider.retrieve_by_id(ident)
+        stored = getattr(user, "remember_token", None) if user is not None else None
+        if not stored or not hmac.compare_digest(str(stored), token):
+            return None
+        req.session.put(self.session_key, user.get_auth_identifier())
+        return user
+
+    async def login(self, user: Any, remember: bool = False) -> None:
         session = self._session()
         session.put(self.session_key, user.get_auth_identifier())
         session.regenerate(destroy=True)
         self.set_user(user)
+        if remember:
+            token = secrets.token_urlsafe(40)
+            user.remember_token = token
+            await user.save()
+            queue_cookie(Cookie(self.remember_cookie, f"{user.get_auth_identifier()}|{token}", self.REMEMBER_MINUTES))
 
-    async def login_using_id(self, identifier: Any) -> Any:
+    async def login_using_id(self, identifier: Any, remember: bool = False) -> Any:
         user = await self.provider.retrieve_by_id(identifier)
         if user is not None:
-            self.login(user)
+            await self.login(user, remember)
         return user
 
-    async def attempt(self, credentials: dict[str, Any], login: bool = True) -> bool:
+    async def attempt(self, credentials: dict[str, Any], remember: bool = False, login: bool = True) -> bool:
         user = await self.provider.retrieve_by_credentials(credentials)
         if await self.provider.validate_credentials(user, credentials):
             if login:
-                self.login(user)
+                await self.login(user, remember)
             return True
         return False
 
     async def once(self, credentials: dict[str, Any]) -> bool:
         return await self.attempt(credentials, login=False)
 
-    def logout(self) -> None:
+    async def logout(self) -> None:
         req = current_request()
+        has_remember = req is not None and self.remember_cookie in req.cookies
+        user = await self.user() if has_remember else None      # must be loaded to rotate its token (it may not be yet)
         if req is not None and req.has_session():
             req.session.forget(self.session_key)
+        if req is not None and has_remember:
+            queue_cookie(forget_cookie(self.remember_cookie))
+            if user is not None and hasattr(user, "remember_token"):
+                user.remember_token = secrets.token_urlsafe(40)    # invalidates the cookie on every other device too
+                await user.save()
         st = self._state()
         st["user"], st["resolved"] = None, True
         self.manager._acting_as.pop(self.name, None)
@@ -132,7 +167,7 @@ class TokenGuard(Guard):
             return None
         return await self.provider.retrieve_by_token(self.storage_key, str(token), self.hashed)
 
-    def logout(self) -> None:
+    async def logout(self) -> None:
         st = self._state()
         st["user"], st["resolved"] = None, True
         self.manager._acting_as.pop(self.name, None)
@@ -148,6 +183,6 @@ class RequestGuard(Guard):
         out = self.callback(req)
         return await out if inspect.isawaitable(out) else out
 
-    def logout(self) -> None:
+    async def logout(self) -> None:
         st = self._state()
         st["user"], st["resolved"] = None, True

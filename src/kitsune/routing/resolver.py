@@ -15,7 +15,7 @@ from starlette.requests import Request as StarletteRequest
 from kitsune.container import BindingResolutionError, type_hints, unwrap_optional
 from kitsune.database.coerce import NotCoercible, coerce_for_model
 from kitsune.http.exceptions import NotFoundHttpException
-from kitsune.http.response import HTMLResponse, JsonResponse, Response
+from kitsune.http.response import BaseResponse, HTMLResponse, JsonResponse, Response
 
 _SCALARS = (str, int, float, bool, bytes, list, dict, tuple, set)
 
@@ -141,7 +141,7 @@ class ActionInvoker:
 
 async def to_response(request: Any, result: Any) -> Response:
     """Convert whatever a controller returned into a Response."""
-    if isinstance(result, Response):
+    if isinstance(result, BaseResponse):
         return result
     if hasattr(result, "to_response"):
         out = result.to_response(request)

@@ -219,17 +219,33 @@ class TestClient:
 
     # -- cookies --------------------------------------------------------------------------------------
     def cookie(self, name: str) -> str | None:
+        """The cookie exactly as the browser holds it (encrypted, if ``EncryptCookies`` is active)."""
         return self._client.cookies.get(name)
+
+    def plain_cookie(self, name: str) -> str | None:
+        """The cookie's value after decryption, as the application sees it."""
+        raw = self.cookie(name)
+        if raw is None:
+            return None
+        from kitsune.support.crypt import DecryptException
+
+        try:
+            return self.app.make("crypt").decrypt_string(raw)
+        except DecryptException:
+            return raw
 
     def set_cookie(self, name: str, value: str) -> "TestClient":
         self._client.cookies.set(name, value)
         return self
 
+    def forget_cookie(self, name: str) -> "TestClient":
+        self._client.cookies.delete(name)
+        return self
+
     # -- session inspection --------------------------------------------------------------------------------
     def session(self) -> dict[str, Any]:
         mgr = self.app.make("session")
-        cookie = self._client.cookies.get(mgr.config.get("cookie", "kitsune_session"))
-        sid = mgr.unsign(cookie)
+        sid = mgr.unsign(self.plain_cookie(mgr.config.get("cookie", "kitsune_session")))
         raw = mgr.handler().read(sid) if sid else ""
         return _json.loads(raw) if raw else {}
 

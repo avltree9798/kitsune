@@ -16,7 +16,7 @@ from kitsune.http.exceptions import (
     NotFoundHttpException,
     ValidationException,
 )
-from kitsune.http.response import HTMLResponse, JsonResponse, Redirect, Response
+from kitsune.http.response import BaseResponse, HTMLResponse, JsonResponse, Redirect, Response
 
 
 def _phrase(status: int) -> str:
@@ -84,7 +84,7 @@ class ExceptionHandler:
                 if inspect.isawaitable(out):
                     out = await out
                 if out is not None:
-                    return out if isinstance(out, Response) else JsonResponse(out)
+                    return out if isinstance(out, BaseResponse) else JsonResponse(out)
 
         if isinstance(exc, ModelNotFoundException):
             name = getattr(exc.model_class, "__name__", "resource")
@@ -142,8 +142,8 @@ class ExceptionHandler:
             body = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
             page = (
                 "<!doctype html><html><head><meta charset='utf-8'><title>Error</title>"
-                "<style>body{font-family:ui-monospace,monospace;background:#1b1b1f;colour:#eee;padding:2rem}"
-                "h1{colour:#ff7a59}pre{background:#111;padding:1rem;overflow:auto;border-radius:6px}</style></head><body>"
+                "<style>body{font-family:ui-monospace,monospace;background:#1b1b1f;color:#eee;padding:2rem}"
+                "h1{color:#ff7a59}pre{background:#111;padding:1rem;overflow:auto;border-radius:6px}</style></head><body>"
                 f"<h1>{html.escape(type(exc).__name__)}</h1><p>{html.escape(str(exc))}</p><pre>{html.escape(body)}</pre></body></html>"
             )
             return HTMLResponse(page, 500)
@@ -159,7 +159,7 @@ class ExceptionHandler:
             pass
         page = (
             f"<!doctype html><html><head><meta charset='utf-8'><title>{status} | {html.escape(_phrase(status))}</title>"
-            "<style>body{font-family:system-ui,sans-serif;display:flex;height:100vh;align-items:center;justify-content:center;margin:0;colour:#636b6f}"
+            "<style>body{font-family:system-ui,sans-serif;display:flex;height:100vh;align-items:center;justify-content:center;margin:0;color:#636b6f}"
             ".c{text-align:center}.s{font-size:3rem;border-right:2px solid #ccc;padding-right:1rem;margin-right:1rem;display:inline-block}</style></head>"
             f"<body><div class='c'><span class='s'>{status}</span><span>{html.escape(message)}</span></div></body></html>"
         )
