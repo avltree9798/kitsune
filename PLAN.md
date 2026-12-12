@@ -3,8 +3,11 @@
 A Laravel-style web framework for Python, with Pyloquent as its Eloquent.
 CLI: `shokunin` (職人, "master craftsman") — Kitsune's `artisan`. Installer: `kitsune new <name>`.
 
-Status: this plan is written **before** further code. Roughly two-thirds of the framework source exists
-(see §4) but has only been import-checked and smoke-tested in pieces. Nothing is trusted until Phase 1–7 tests pass.
+Status (2026-12-12): **v0.1.0 committed locally, 151 tests passing.** Phases 0–8 are done in substance: spelling sweep, HTTP core, validation (63 tests),
+database wiring on Pyloquent 0.6.0, sessions/CSRF/Jinja2 views, auth + gate + policy auto-discovery, console (~30 commands), skeleton + `kitsune new`
+(verified by running the generated app's own tests and a real uvicorn server). Not yet done: publishing (no remote, not on PyPI), MySQL/PostgreSQL
+runs (SQLite only was exercised), `make:migration --model` and `migrate:diff` wrappers around Pyloquent's generators (plan item 5), and the
+"not implemented" list in the README.
 
 ---
 
