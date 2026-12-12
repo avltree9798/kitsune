@@ -5,13 +5,15 @@ migrations, seeders, factories, an `artisan`-style console (**`shokunin`**, è·ä
 [Pyloquent](https://github.com/avltree9798/pyloquent) (an Eloquent for Python) as the ORM.
 
 ```bash
-pip install -e .                  # from this repository (not yet on PyPI)
+pip install kitsune-framework     # the import name is `kitsune`; the PyPI name `kitsune` belongs to another project
 kitsune new blog && cd blog
 pip install -r requirements.txt
 python shokunin migrate --seed
 python shokunin serve             # http://127.0.0.1:8000
-python shokunin test
+python shokunin test -- -q
 ```
+
+Optional extras: `kitsune-framework[redis]`, `[mysql]` (aiomysql), `[pgsql]` (asyncpg). SQLite works out of the box.
 
 Everything database-related is `async` (Pyloquent is async-first); controllers may be `async def` or plain `def`.
 
@@ -62,14 +64,14 @@ async def test_policy_blocks_other_users(client, alice, bob):
 | Laravel | Kitsune |
 |---|---|
 | `bootstrap/app.php` (`Application::configure()->withRouting()...->create()`) | `bootstrap/app.py` (`Application.configure(...).with_routing(...).create()`) |
-| `artisan` | `shokunin` (`python shokunin list`) |
+| `artisan` | `shokunin` (`python shokunin list`; pass pytest options after `--`: `python shokunin test -- -k posts`) |
 | Service container, providers, facades | `Container`, `ServiceProvider` (`register`/`boot`, async `startup`/`shutdown`), `kitsune.facades` |
 | `Route::get`, groups, `resource`, `apiResource`, route model binding | `Route.get`, `Route.prefix(...).middleware(...).group(...)` or `with`, `resource`, `api_resource`, type-hinted models |
 | Middleware (global/group/alias/parameters, `throttle`, CORS, trim strings) | same: `m.alias(...)`, `throttle:60,1`, `auth:api`, `can:update,post` |
 | `FormRequest`, `$request->validate()`, ~55 rules, `Rule::unique`, `Password::min` | `FormRequest`, `await request.validate(...)`, `Rule.unique(...)`, `Password.min(8)` |
 | Eloquent | **Pyloquent** (`kitsune.database.Model` adds route binding): relations, scopes, soft deletes, events, casts |
 | Migrations, seeders, factories | Pyloquent `Migration`, `Seeder`, `Factory`; `shokunin migrate`, `migrate:rollback`, `migrate:fresh`, `db:seed` |
-| Session, flash, `old()`, `$errors`, CSRF | file/array sessions (signed cookie), flash lifecycle, `old()`, `errors`, `VerifyCsrfToken` |
+| Session, flash, `old()`, `$errors`, CSRF | array/file/database/cache/cookie sessions (signed cookie id), flash lifecycle, `old()`, `errors`, `VerifyCsrfToken` |
 | Auth guards (session/token), `Auth::attempt`, Gate, policies | `Auth.attempt`, session + token guards, `Gate`, policies auto-discovered at `app/policies/<model>_policy.py` |
 | Blade | **Jinja2** (layouts, escaping, `route()`, `csrf_field()`, `old()`, `errors`) |
 | API resources | `JsonResource`, `.collection()`, `when()`, `merge_when()` |
@@ -85,11 +87,30 @@ async def test_policy_blocks_other_users(client, alice, bob):
 - **`request.expects_json()`** is also true for JSON-bodied requests, so API clients get JSON errors without sending `Accept`.
 - **Spelling is British** (`authorise`, `colour`).
 
-## Not implemented (v0.1)
+## What is in the box
 
-Queues and jobs, mail, notifications, file storage/filesystem disks, broadcasting, task scheduling, localisation, caching tags/Redis wiring in
-config, email verification and password reset, remember-me, rate-limit persistence across processes (limits are per-process), WebSockets,
-terminable middleware, middleware priority sorting, and the ~54 less common validation rules (`mimetypes`, `dimensions`, `current_password`, ...).
+| Area | Highlights |
+|---|---|
+| HTTP | Starlette-based requests/responses, routing (groups, resources, optional/constrained parameters, model binding, fallback, websocket routes), middleware (aliases, groups, priority, parameters, terminable), CORS, trusted proxies/hosts, maintenance mode, request size limit |
+| Validation | ~110 rules, rule objects (`Rule.unique/exists/in_/enum/any_of/dimensions...`, `Password`), form requests, wildcard rules, content-sniffed uploads, PostgreSQL-safe type coercion |
+| Database | Pyloquent models with route binding, migrations (including from models and `migrate:diff`), seeders, factories, `db:show`, `db:table`, package-contributed migrations |
+| Auth | Session/token/custom guards, remember-me, gates and auto-discovered policies, email verification, password reset, password confirmation, `auth.session`, HTTP basic |
+| Sessions & cache | array/file/database/cache/cookie sessions; memory/file/database/Redis caches with tags, locks, `remember`, `flexible` |
+| Queues | sync/memory/database/Redis drivers, retries/backoff, unique jobs, chains, batches, job middleware (`WithoutOverlapping`, `RateLimited`, `ThrottlesExceptions`, `Skip`), failed jobs, queued listeners/mail/notifications |
+| Mail & notifications | Mailables (declarative or fluent), Markdown mail, SMTP (STARTTLS/SSL/AUTH), failover, mail/database/log/broadcast/custom channels, on-demand routes |
+| Storage | Local disks with path-traversal protection, signed temporary URLs, content-sniffed uploads, `storage:link` |
+| Real time | WebSockets, public/private/presence channels, Redis fan-out, `Origin` checks |
+| Everything else | Scheduler (`schedule:run/work`), localisation (pluralisation, locale negotiation), `Str`/`Arr`/`Number`/`Uri`, `Http` client with retries, `Process`, `Concurrency`, `Context`, encrypted cookies, `Crypt`, signed URLs |
+| Tooling | `shokunin` with 67 commands and `make:*` generators, `kitsune new`, a test client with Laravel-style assertions, database assertions, `Event/Mail/Queue/Notification/Bus` fakes |
+
+## Differences and limitations
+
+- **Views are Jinja2, not Blade.** There is no Blade-syntax compiler; layouts, escaping and `route()`, `csrf_field()`, `old()`, `errors` are provided as Jinja globals.
+- **Time travel in tests:** use [`freezegun`](https://github.com/spulec/freezegun) (`with freeze_time(...)`); the scheduler and signed URLs read the wall clock.
+- **Pyloquent limits.** `insert_or_ignore` always reports success. `migrate:fresh` is implemented by Kitsune itself (it drops every table on SQLite, MySQL and PostgreSQL); `migrate:rollback` uses Pyloquent's runner.
+- **`distinct`** compares list positions (`items.*.name`); it does not compare keys of mappings.
+- **Processes:** the memory cache and memory queue are per-process. Use the database or Redis drivers for several workers.
+- **Python 3.10-3.12**, tested on SQLite, MySQL 8.4 and PostgreSQL 16 with 100% line and branch coverage.
 
 ## Security notes
 
@@ -97,7 +118,8 @@ terminable middleware, middleware priority sorting, and the ~54 less common vali
 - CSRF is on for the `web` group (skipped when `APP_ENV=testing`). Passwords: scrypt with a dummy hash for unknown users.
 - `make:*` and `kitsune new` validate names and refuse to write outside their target directory.
 - `X-Forwarded-For` is ignored unless the peer is in `app.trusted_proxies`.
-- The `file` cache driver uses Pyloquent's `FileStore`, which pickles values: keep `storage/framework/cache` private.
+- Caches, sessions and queued payloads are JSON (never pickle), and queued classes are only loaded when they are registered as jobs, listeners, mailables or notifications.
+- Signed URLs cover the path and query only (never the host); cookies are encrypted; uploads are identified by content, not by the client's `Content-Type`.
 - Set `APP_DEBUG=false` in production; debug pages expose stack traces.
 
 ## Built on
@@ -105,5 +127,14 @@ terminable middleware, middleware priority sorting, and the ~54 less common vali
 Kitsune is MIT-licensed and *depends on* (does not copy) permissively licensed projects:
 [Pyloquent](https://github.com/avltree9798/pyloquent) (MIT), [Starlette](https://www.starlette.io) (BSD-3-Clause),
 [Jinja2](https://jinja.palletsprojects.com) (BSD-3-Clause), [Uvicorn](https://www.uvicorn.org) (BSD-3-Clause),
-[python-multipart](https://github.com/Kludex/python-multipart) (Apache-2.0) and [HTTPX](https://www.python-httpx.org) (BSD-3-Clause).
+[python-multipart](https://github.com/Kludex/python-multipart) (Apache-2.0), [HTTPX](https://www.python-httpx.org) (BSD-3-Clause),
+[cryptography](https://cryptography.io) (Apache-2.0/BSD-3-Clause) and [websockets](https://websockets.readthedocs.io) (BSD-3-Clause).
 The design follows [Laravel](https://laravel.com), which is MIT-licensed; Kitsune is an independent project, not affiliated with it.
+
+## Development
+
+```bash
+pip install -e '.[dev,redis,mysql,pgsql]'
+pytest --cov                                  # SQLite; coverage must stay at 100%
+KITSUNE_TEST_DB=mysql pytest                  # also: pgsql (see tests/conftest.py for the connection settings)
+```

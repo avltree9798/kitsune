@@ -1,0 +1,4 @@
+{
+    "welcome": "Welcome, :name!",
+    "items": "{0} No items|{1} One item|[2,*] :count items"
+}
