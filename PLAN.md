@@ -162,3 +162,54 @@ Laravel 12 has 109 validation rules and 49 are missing here (see list below); Py
 
 Deliberate non-goals (design decisions, not gaps): Blade *syntax* (views use Jinja2; layouts/components are available through Jinja), Laravel's
 PHP-specific contracts/Pint/Sail/Valet/Homestead/Envoy, and Cashier/Passport/Socialite/Horizon/Telescope/Pulse/Reverb/Octane/Scout (separate Laravel packages, not the framework).
+
+---
+
+## 10. Ecosystem parity programme (decided 2026-12-12: "all tiers must be built")
+
+Rules carried over: British spelling, 100% line+branch coverage gate, real services in tests (Docker/LocalStack, never mocks of our own code), JSON-only
+serialisation, optional third-party SDKs as extras (`kitsune-framework[s3]` etc.), one commit per item, CI matrix stays green. Each item below gets an API
+mirroring the Laravel docs (British spelling, snake_case), a test file, a README row and a CHANGELOG line. Releases: 0.2.0 = Tier 1, 0.3.0 = Tier 2, 0.4.0 = Tier 3.
+
+### Tier 1 — drivers and small packages (exact API parity)
+| # | Item | Notes / verification |
+|---|---|---|
+| 1.1 | Storage: S3 (+ S3-compatible), SFTP disks | `boto3`/`aioboto3` and `asyncssh` extras; LocalStack + local sshd container; temporary URLs, visibility, directories, streams |
+| 1.2 | Mail: SES, Mailgun, Postmark, Resend, sendmail transports | HTTP APIs via our `Http` client; local fake servers asserting exact request shape; `roundrobin` transport |
+| 1.3 | Queue: SQS, Beanstalkd | LocalStack SQS; beanstalkd container; delays, visibility timeout, FIFO |
+| 1.4 | Cache: Memcached, DynamoDB | memcached container; LocalStack DynamoDB; locks and atomic increment on each |
+| 1.5 | Notifications: Slack, Vonage/Twilio SMS, webhook | `SlackMessage` block builder, `routeNotificationFor*`; fake HTTP servers |
+| 1.6 | Logging: Slack, syslog, errorlog, stack improvements | `logging.handlers.SysLogHandler`; local UDP syslog sink |
+| 1.7 | Sanctum: personal access tokens (abilities, expiry, `tokenCan`), SPA cookie auth, `auth:sanctum` | hashed tokens table + `HasApiTokens` mixin + `sanctum` guard |
+| 1.8 | Passport: OAuth2 server (authorisation code + PKCE, client credentials, refresh, personal tokens, scopes) | RFC 6749/7636 conformance tests; JWT via `cryptography` |
+| 1.9 | Socialite: OAuth client + providers (GitHub, Google, Facebook, GitLab, Bitbucket, LinkedIn, Slack, X) | state/PKCE, stateless mode; fake provider servers |
+| 1.10 | Pennant: feature flags (class + closure features, scopes, database/array stores, rich values) | `Feature.active/for_/define`, `shokunin pennant:*` |
+| 1.11 | Scout: search (database, collection, Meilisearch, Typesense drivers), `Searchable` mixin, `scout:import/flush` | Meilisearch/Typesense containers |
+| 1.12 | Cashier (Stripe): customers, subscriptions, invoices, checkout, webhooks with signature check | Stripe API fake server + signed webhook fixtures; no live keys |
+
+### Tier 2 — products (parity of capability and API; UIs are served by Kitsune itself)
+| # | Item | Definition of "built" |
+|---|---|---|
+| 2.1 | Horizon | supervisors with auto-balancing, per-queue metrics, job tags, failed-job retry, wait-time alerts, dashboard (server-rendered + JSON API), `horizon` commands |
+| 2.2 | Telescope | watchers: requests, queries, exceptions, logs, jobs, mail, notifications, cache, events, models, schedule, gates; filtering/pruning; dashboard; disabled in production by default |
+| 2.3 | Pulse | recorders (slow requests/queries/jobs, exceptions, cache, queues, usage), aggregation tables, dashboard cards |
+| 2.4 | Reverb | standalone production WebSocket server (`reverb:start`), Pusher-protocol-compatible so existing clients (Laravel Echo/pusher-js) work, scaling over Redis |
+| 2.5 | Dusk | browser testing on Playwright: `Browser` API (visit, click, type, assert_see, waits, screenshots, multiple browsers), fixture app served in-process |
+| 2.6 | Vite | `@vite`-style `vite()` helper, manifest reader, dev-server detection and HMR tags, `shokunin` scaffolding with a Vite config in the skeleton |
+
+### Tier 3 — frontend and PHP-specific products (what "built" means is decided here)
+| # | Item | Definition of "built" |
+|---|---|---|
+| 3.1 | Blade | a real Blade-syntax compiler (`{{ }}`, `{!! !!}`, `@if/@foreach/@forelse/@switch`, `@extends/@section/@yield/@parent`, `@include`, `@stack/@push`, `@auth/@guest/@can`, `@csrf/@method`, `@error`, `@php`, `@json`, loops variable, comments, `@once`, `@props`, `@class`) compiling to Python; view cache; Jinja stays available |
+| 3.2 | Blade components | class and anonymous components (`<x-alert>`), slots, attributes bag, `@props`, dynamic components, `@aware`, component discovery |
+| 3.3 | Livewire | server-driven reactive components: `Component` classes with properties/actions/lifecycle hooks/validation/events/file uploads/pagination/lazy loading, a small JS runtime shipped as a static asset, wire:model/click/submit/poll, signed state checksum |
+| 3.4 | Volt | single-file components (functional and class API) on top of 3.3 |
+| 3.5 | Folio | page-based routing from `resources/views/pages` (`[id]` params, model binding, middleware via Blade directive) |
+| 3.6 | Octane | `shokunin octane:start` running the app on uvicorn/granian workers with warm container, per-request state reset, `octane:reload`, concurrent tasks, tables (shared memory cache) |
+| 3.7 | Sail | `shokunin sail:install` generating `docker-compose.yml` (app, MySQL, PostgreSQL, Redis, Meilisearch, Mailpit, MinIO) and a `./sail` wrapper |
+| 3.8 | Pint | `shokunin pint` code-style runner with a Laravel-ish preset (Ruff-based formatter/linter config), `--test`, `--dirty` |
+| 3.9 | Envoy | task runner: `Envoyfile.py` with `@servers/@task/@story` equivalents, parallel tasks, SSH execution (`asyncssh`), `shokunin envoy:run` |
+| 3.10 | Homestead | `shokunin homestead:make` generating a Vagrant/Docker VM definition |
+
+Build order: Tier 1 items in the order listed (drivers first, then packages that build on them); Tier 2 after 1.7 (Sanctum) and 1.1; Tier 3 3.1→3.2 first
+(everything UI depends on them), then 3.3→3.4→3.5, then the tooling items. Each item is a separate commit; CI must stay green on all nine jobs.
