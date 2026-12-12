@@ -70,6 +70,8 @@ class Notifiable:
             return method()
         if channel == "mail":
             return getattr(self, "email", None)
+        if channel in ("vonage", "twilio"):
+            return getattr(self, "phone_number", None)
         return None
 
     def _notifications_query(self) -> Any:

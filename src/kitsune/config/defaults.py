@@ -75,6 +75,11 @@ DEFAULTS: dict = {
         },
         "failed": {"driver": "database", "table": "failed_jobs"},
     },
+    "services": {
+        "slack": {"notifications": {"bot_user_oauth_token": None, "channel": None}},
+        "vonage": {"key": None, "secret": None, "sms_from": None},
+        "twilio": {"sid": None, "token": None, "from": None},
+    },
     "mail": {
         "default": "log",
         "mailers": {

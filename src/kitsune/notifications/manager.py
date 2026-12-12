@@ -129,6 +129,10 @@ class NotificationSender:
         if channel in self._custom:
             return self._custom[channel]
         builtin = {"mail": MailChannel, "database": DatabaseChannel, "log": LogChannel, "broadcast": BroadcastChannel}
+        if channel in ("slack", "vonage", "twilio", "webhook"):
+            from kitsune.notifications import http_channels
+
+            builtin.update(slack=http_channels.SlackChannel, vonage=http_channels.VonageChannel, twilio=http_channels.TwilioChannel, webhook=http_channels.WebhookChannel)
         if channel not in builtin:
             raise ValueError(f"Notification channel [{channel}] is not defined.")
         return builtin[channel](self.app)

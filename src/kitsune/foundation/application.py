@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import inspect
 import os
 from pathlib import Path
@@ -288,7 +289,7 @@ class ApplicationBuilder:
             load_dotenv(base / f".env.{env_name}", override=True)
 
         config: Repository = app.make("config")
-        config.items = {k: dict(v) for k, v in DEFAULTS.items()}
+        config.items = copy.deepcopy(DEFAULTS)          # nested dicts too: one application must never edit another's defaults
         files = Repository()
         files.load_directory(app.config_path())
         for key, val in files.items.items():
