@@ -26,6 +26,9 @@ class Channel:
         self._loggers = loggers
 
     def log(self, level: str, message: str, context: dict[str, Any] | None = None, exc_info: Any = None) -> None:
+        from kitsune.support.context import Context
+
+        context = {**Context.all(), **(context or {})} or None           # shared Context rides along in every log line
         if context:
             message = f"{message} {json.dumps(context, default=str)}"
         for lg in self._loggers:

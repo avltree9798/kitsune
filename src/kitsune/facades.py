@@ -125,6 +125,18 @@ class Password(Facade):
     accessor = "auth.password"
 
 
+class Http(Facade):
+    accessor = "http"
+
+
+class Concurrency(Facade):
+    accessor = "concurrency"
+
+
+class Redis(Facade):
+    accessor = "redis"
+
+
 class RateLimiter(Facade):
     accessor = "rate.limiter"
 
@@ -143,6 +155,6 @@ class Event(Facade):
 
 
 __all__ = [
-    "App", "Auth", "Broadcast", "Cache", "Config", "DB", "Event", "Gate", "Hash", "Lang", "Log", "Bus", "Mail", "Notification", "Password", "Process", "Queue", "RateLimiter", "Route", "Schedule", "Schema", "Storage", "Crypt",
+    "App", "Auth", "Broadcast", "Cache", "Concurrency", "Config", "DB", "Event", "Gate", "Hash", "Http", "Lang", "Log", "Bus", "Mail", "Notification", "Password", "Process", "Queue", "RateLimiter", "Redis", "Route", "Schedule", "Schema", "Storage", "Crypt",
     "Session", "Shokunin", "URL", "View",
 ]

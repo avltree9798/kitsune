@@ -29,7 +29,10 @@ from kitsune.http.middleware import (
 from kitsune.http.middleware_registry import MiddlewareRegistry
 from kitsune.routing.router import Router
 from kitsune.support.crypt import Crypt
+from kitsune.client import HttpClient
+from kitsune.support.concurrency import ConcurrencyManager
 from kitsune.support.process import ProcessManager
+from kitsune.support.redis import RedisManager
 
 
 class UrlGenerator:
@@ -101,6 +104,9 @@ class FoundationServiceProvider(ServiceProvider):
         app.alias("exception.handler", ExceptionHandler)
         app.singleton("kernel", lambda c: Kernel(c))
         app.singleton("process", lambda c: ProcessManager(c))
+        app.singleton("http", lambda c: HttpClient(c))
+        app.singleton("concurrency", lambda c: ConcurrencyManager())
+        app.singleton("redis", lambda c: RedisManager(c))
         app.singleton("crypt", lambda c: Crypt(c))
         app.alias("crypt", Crypt)
         app.singleton("url", lambda c: UrlGenerator(c))
@@ -112,6 +118,10 @@ class FoundationServiceProvider(ServiceProvider):
         registry.global_middleware = [PreventRequestsDuringMaintenance, TrustProxies, ValidateHost, ServePublicFiles, AddQueuedCookiesToResponse, HandleCors, TrimStrings, ConvertEmptyStringsToNull]
         registry.alias({"throttle": ThrottleRequests, "signed": ValidateSignature, "encrypt.cookies": EncryptCookies})
         registry.groups.setdefault("api", [])   # like Laravel, both groups always exist
+
+    async def shutdown(self) -> None:
+        if self.app.bound("redis"):
+            await self.app.make("redis").close()
 
     def boot(self) -> None:
         app = self.app

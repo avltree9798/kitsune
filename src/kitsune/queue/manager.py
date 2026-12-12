@@ -10,6 +10,7 @@ from kitsune.queue.events import JobQueued
 from kitsune.queue.failed import FailedJobProvider
 from kitsune.queue.job import Job, deserialise_job, job_path, serialise_job
 from kitsune.queue.fake import QueueFake
+from kitsune.support.context import Context
 
 
 class SyncDriver(Driver):
@@ -62,7 +63,8 @@ class QueueManager:
     # -- dispatching ----------------------------------------------------------------------------------------------------------
     def build_payload(self, job: Job, queue: str, chain: list[Job] | None = None) -> dict[str, Any]:
         payload = {"id": uuid.uuid4().hex, **serialise_job(job), "attempts": 0, "tries": job.tries, "backoff": job.backoff,
-                   "timeout": job.timeout, "queue": queue, "chain": [serialise_job(j) for j in (chain or [])], "unique": None}
+                   "timeout": job.timeout, "queue": queue, "chain": [serialise_job(j) for j in (chain or [])], "unique": None,
+                   "context": Context.dehydrate()}
         return payload
 
     async def push(self, job: Job, queue: str | None = None, connection: str | None = None, delay: Any = None, chain: list[Job] | None = None) -> str | None:

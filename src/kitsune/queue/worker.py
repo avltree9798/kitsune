@@ -12,6 +12,7 @@ from pyloquent.exceptions import ModelNotFoundException
 from kitsune.queue.drivers import Reserved
 from kitsune.queue.events import JobExceptionOccurred, JobFailed, JobProcessed, JobProcessing
 from kitsune.queue.job import FailJob, Job, ReleaseJob, deserialise_job
+from kitsune.support.context import Context
 from kitsune.support.helpers import import_string
 
 
@@ -107,6 +108,7 @@ class Worker:
             await self._fail(driver, connection, queue, reserved, None, exc)
             return
         job.job_id, job.attempts = payload["id"], reserved.attempts
+        Context.hydrate(payload.get("context"))                          # what was in Context when the job was queued travels with it
         max_tries = tries_override if tries_override is not None else int(payload.get("tries", 1))
         await self._emit(JobProcessing(connection, payload, job))
         try:

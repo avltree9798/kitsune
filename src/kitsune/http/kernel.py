@@ -14,7 +14,11 @@ class Kernel:
         self.app = app
 
     async def handle(self, request: Any, destination: Any = None) -> Response:
+        from kitsune.support.context import Context
+
         token = set_current_request(request)
+        context_scope = Context.scope()
+        context_scope.__enter__()
         try:
             registry = self.app.make("middleware.registry")
             handler = self.app.make("exception.handler")
@@ -23,6 +27,7 @@ class Kernel:
             pipeline = Pipeline(on_exception=handler.render_exception)
             return await pipeline.send(request).through(pipes).then(destination or router.dispatch)
         finally:
+            context_scope.__exit__(None, None, None)
             reset_current_request(token)
 
     async def handle_websocket(self, scope: dict[str, Any], receive: Any, send: Any) -> None:

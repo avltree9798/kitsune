@@ -17,6 +17,7 @@ DEFAULTS: dict = {
         "default": "sqlite",
         "connections": {"sqlite": {"driver": "sqlite", "database": ":memory:"}},
         "migrations": "database/migrations",
+        "redis": {"default": "default", "connections": {"default": {"host": "127.0.0.1", "port": 6379, "db": 0}, "cache": {"host": "127.0.0.1", "port": 6379, "db": 1}}},
     },
     "session": {
         "driver": "file",
