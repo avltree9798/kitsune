@@ -4,11 +4,12 @@ from datetime import datetime
 from typing import Optional
 
 from kitsune.auth import Authenticatable, MustVerifyEmail
+from kitsune.auth.sanctum import HasApiTokens
 from kitsune.database import Model
 from kitsune.notifications import Notifiable
 
 
-class User(MustVerifyEmail, Notifiable, Authenticatable, Model):
+class User(HasApiTokens, MustVerifyEmail, Notifiable, Authenticatable, Model):
     __table__ = "users"
     __fillable__ = ["name", "email", "password", "api_token"]
     __hidden__ = ["password", "api_token", "remember_token"]

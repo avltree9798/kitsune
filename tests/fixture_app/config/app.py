@@ -1,1 +1,1 @@
-config = {"locale": "en", "fallback_locale": "en", "available_locales": ["en", "es", "ja", "ru"], "name": "Fixture", "env": "testing", "debug": True, "key": "base64:dGVzdC1rZXktdGVzdC1rZXktdGVzdC1rZXktMzI="}
+config = {"locale": "en", "fallback_locale": "en", "available_locales": ["en", "es", "ja", "ru"], "name": "Fixture", "env": "testing", "debug": True, "providers": ["kitsune.auth.sanctum.SanctumServiceProvider"], "key": "base64:dGVzdC1rZXktdGVzdC1rZXktdGVzdC1rZXktMzI="}
