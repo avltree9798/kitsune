@@ -147,7 +147,7 @@ class Container:
                 out[name] = params[name]
                 continue
             ann = unwrap_optional(hints.get(name, p.annotation))
-            if inspect.isclass(ann) and ann not in _SCALARS and self._can_make(ann):
+            if inspect.isclass(ann) and ann is not inspect.Parameter.empty and ann not in _SCALARS and self._can_make(ann):
                 try:
                     out[name] = self.make(ann)
                     continue
