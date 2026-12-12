@@ -7,9 +7,16 @@ from kitsune.console.commands.make import (
     MakePolicy, MakeProvider, MakeRequest, MakeResource, MakeSeeder, MakeTest, MigrateDiff,
 )
 
+from kitsune.console.commands.queue import (
+    CacheClear, CacheTable, NotificationsTable, PasswordResetTable, QueueClear, QueueFailed, QueueFailedTable, QueueFlush, QueueForget,
+    QueueListen, QueueRestart, QueueRetry, QueueSize, QueueTable, QueueWork, SessionTable,
+)
+
 BUILTIN = [
     ListCommand, AboutCommand, InspireCommand, KeyGenerate, RouteList, ConfigShow, Serve, TestCommand, Tinker,
     Migrate, MigrateStatus, MigrateRollback, MigrateReset, MigrateFresh, MigrateRefresh, DbSeed,
     MakeModel, MakeController, MakeRequest, MakeMiddleware, MakeProvider, MakeSeeder, MakeFactory, MakeCommand,
     MakePolicy, MakeResource, MakeEvent, MakeListener, MakeTest, MakeMigration, MigrateDiff,
+    CacheClear, CacheTable, NotificationsTable, PasswordResetTable, QueueClear, QueueFailed, QueueFailedTable, QueueFlush, QueueForget,
+    QueueListen, QueueRestart, QueueRetry, QueueSize, QueueTable, QueueWork, SessionTable,
 ]

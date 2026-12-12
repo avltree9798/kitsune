@@ -73,6 +73,18 @@ class Crypt(Facade):
     accessor = "crypt"
 
 
+class Queue(Facade):
+    accessor = "queue"
+
+    @classmethod
+    def fake(cls) -> Any:
+        return cls.get_facade_root().fake()
+
+
+class Bus(Facade):
+    accessor = "bus"
+
+
 class RateLimiter(Facade):
     accessor = "rate.limiter"
 
@@ -91,6 +103,6 @@ class Event(Facade):
 
 
 __all__ = [
-    "App", "Auth", "Cache", "Config", "DB", "Event", "Gate", "Hash", "Log", "RateLimiter", "Route", "Schema", "Storage", "Crypt",
+    "App", "Auth", "Cache", "Config", "DB", "Event", "Gate", "Hash", "Log", "Bus", "Queue", "RateLimiter", "Route", "Schema", "Storage", "Crypt",
     "Session", "Shokunin", "URL", "View",
 ]

@@ -131,12 +131,13 @@ class ConsoleKernel:
         except InputError as exc:
             out.write(out.styled(str(exc), "1;37;41"))
             return 1
+        started_here = cmd.boots_services and not self.app._started      # only shut down what *we* started
         try:
             if cmd.boots_services:
                 await self.app.ensure_started()
             code = await cmd.handle()
         finally:
-            if cmd.boots_services:
+            if started_here:
                 await self.app.shutdown()
         return int(code or 0)
 

@@ -57,6 +57,16 @@ DEFAULTS: dict = {
         },
         "links": {"public/storage": "storage/app/public"},
     },
+    "queue": {
+        "default": "sync",
+        "connections": {
+            "sync": {"driver": "sync"},
+            "memory": {"driver": "memory", "queue": "default"},
+            "database": {"driver": "database", "table": "jobs", "queue": "default", "retry_after": 90},
+            "redis": {"driver": "redis", "host": "127.0.0.1", "port": 6379, "queue": "default", "retry_after": 90, "prefix": "queues:"},
+        },
+        "failed": {"driver": "database", "table": "failed_jobs"},
+    },
     "hashing": {"driver": "scrypt", "scrypt": {"n": 16384, "r": 8, "p": 1}},
     "view": {"paths": ["resources/views"]},
     "cors": {
