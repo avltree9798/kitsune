@@ -8,10 +8,8 @@ import re
 from typing import TYPE_CHECKING, Any
 
 from starlette.datastructures import UploadFile
-from starlette.formparsers import MultiPartException
 from starlette.requests import Request as StarletteRequest
 
-from kitsune.http.exceptions import HttpException
 from kitsune.support.helpers import blank, data_get, data_has, data_set
 from kitsune.support.str import Str
 
@@ -112,10 +110,7 @@ class Request(StarletteRequest):
                 if isinstance(data, dict):
                     self._input = data
         elif ctype.startswith(("application/x-www-form-urlencoded", "multipart/form-data")):
-            try:
-                form = await self.form()
-            except MultiPartException as exc:
-                raise HttpException(400, f"Malformed form data: {exc.message}")
+            form = await self.form()                                        # malformed multipart: Starlette raises a 400 HTTPException
             for key, val in form.multi_items():
                 if isinstance(val, UploadFile):
                     if val.filename:
