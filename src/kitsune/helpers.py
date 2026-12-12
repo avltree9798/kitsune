@@ -93,6 +93,17 @@ async def event(evt: Any, *payload: Any) -> list[Any]:
     return await app("events").dispatch(evt, *payload)
 
 
+def trans(key: str, replace: dict[str, Any] | None = None, locale: str | None = None) -> str:
+    return app("translator").get(key, replace, locale)
+
+
+__ = trans
+
+
+def trans_choice(key: str, number: Any, replace: dict[str, Any] | None = None, locale: str | None = None) -> str:
+    return app("translator").choice(key, number, replace, locale)
+
+
 def collect(items: Any = None) -> Any:
     from pyloquent import Collection
 
@@ -117,6 +128,6 @@ def resource_path(*p: str) -> str:
 
 __all__ = [
     "abort", "abort_if", "abort_unless", "app", "asset", "auth", "back", "base_path", "bcrypt", "blank", "cache", "collect", "config",
-    "csrf_token", "data_get", "database_path", "env", "event", "filled", "logger", "now", "old", "redirect", "redirect_route", "request",
-    "resource_path", "response", "route", "session", "storage_path", "tap", "today", "url", "value", "view",
+    "__", "csrf_token", "data_get", "database_path", "env", "event", "filled", "logger", "now", "old", "redirect", "redirect_route", "request",
+    "resource_path", "response", "route", "session", "storage_path", "tap", "today", "trans", "trans_choice", "url", "value", "view",
 ]

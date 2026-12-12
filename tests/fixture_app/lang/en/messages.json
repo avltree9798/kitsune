@@ -1,0 +1,4 @@
+{
+  "only_en": "Only in English",
+  "apples": "{0} No apples|{1} One apple|[2,*] :count apples"
+}

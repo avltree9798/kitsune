@@ -251,12 +251,18 @@ class Validator:
         return not failures
 
     # -- messages --------------------------------------------------------------------------
+    def translator(self) -> Any:
+        return self.app.make("translator") if self.app is not None and self.app.bound("translator") else None
+
     def _display(self, attr: str) -> str:
         pattern = self._patterns.get(attr, attr)
         if attr in self.custom_attributes:
             return self.custom_attributes[attr]
         if pattern in self.custom_attributes:
             return self.custom_attributes[pattern]
+        t = self.translator()
+        if t is not None and t.has(f"validation.attributes.{pattern}"):
+            return t.get(f"validation.attributes.{pattern}")
         return attr.replace("_", " ")
 
     def _message(self, attr: str, rule: str, params: list[str], value: Any) -> str:
@@ -268,6 +274,12 @@ class Validator:
                 break
         if template is None and rule in self.custom_messages:
             template = self.custom_messages[rule]
+        t = self.translator()
+        if template is None and t is not None:
+            for key in (f"validation.custom.{attr}.{rule}", f"validation.custom.{pattern}.{rule}", f"validation.{rule}.{self.value_kind(attr, value)}", f"validation.{rule}"):
+                if t.has(key):
+                    template = t.get(key)
+                    break
         if template is None:
             tpl = MESSAGES.get(rule, f"The :attribute field is invalid ({rule}).")
             if isinstance(tpl, dict):

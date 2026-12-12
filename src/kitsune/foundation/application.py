@@ -30,6 +30,7 @@ CORE_PROVIDERS = [
     "kitsune.mail.MailServiceProvider",
     "kitsune.notifications.NotificationServiceProvider",
     "kitsune.scheduling.SchedulingServiceProvider",
+    "kitsune.localisation.LocalisationServiceProvider",
     "kitsune.auth.AuthServiceProvider",
     "kitsune.view.ViewServiceProvider",
     "kitsune.console.ConsoleServiceProvider",

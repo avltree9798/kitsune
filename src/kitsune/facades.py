@@ -109,6 +109,10 @@ class Process(Facade):
     accessor = "process"
 
 
+class Lang(Facade):
+    accessor = "translator"
+
+
 class RateLimiter(Facade):
     accessor = "rate.limiter"
 
@@ -127,6 +131,6 @@ class Event(Facade):
 
 
 __all__ = [
-    "App", "Auth", "Cache", "Config", "DB", "Event", "Gate", "Hash", "Log", "Bus", "Mail", "Notification", "Process", "Queue", "RateLimiter", "Route", "Schedule", "Schema", "Storage", "Crypt",
+    "App", "Auth", "Cache", "Config", "DB", "Event", "Gate", "Hash", "Lang", "Log", "Bus", "Mail", "Notification", "Process", "Queue", "RateLimiter", "Route", "Schedule", "Schema", "Storage", "Crypt",
     "Session", "Shokunin", "URL", "View",
 ]

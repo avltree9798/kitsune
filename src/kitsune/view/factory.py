@@ -133,6 +133,8 @@ class ViewFactory:
             csrf_token=csrf_token, csrf_field=csrf_field, method_field=method_field, old=old,
             config=lambda k=None, d=None: app.make("config").get(k, d), auth_user=auth_user,
             session=lambda k=None, d=None: (current_request().session.get(k, d) if current_request() and current_request().has_session() else d),
+            __=lambda k, r=None, l=None: app.make("translator").get(k, r, l), trans=lambda k, r=None, l=None: app.make("translator").get(k, r, l),
+            trans_choice=lambda k, n, r=None, l=None: app.make("translator").choice(k, n, r, l),
             app_name=app.make("config").get("app.name", "Kitsune"),
         )
 

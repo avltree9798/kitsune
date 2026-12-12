@@ -8,6 +8,10 @@ DEFAULTS: dict = {
         "url": "http://localhost:8000",
         "key": None,
         "timezone": "UTC",
+        "locale": "en",
+        "fallback_locale": "en",
+        "available_locales": ["en"],
+        "lang_path": "lang",
     },
     "database": {
         "default": "sqlite",

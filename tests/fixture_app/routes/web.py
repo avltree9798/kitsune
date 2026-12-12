@@ -35,3 +35,13 @@ Route.post("/login", login).middleware("guest")
 Route.get("/dashboard", dashboard).middleware("auth").name("dashboard")
 Route.post("/logout", logout).name("logout")
 Route.get("/users/{user}/posts/{post?}", lambda user, post=None: {"user": user, "post": post}).where_number("user").name("user.posts")
+
+
+async def lang_probe(request: Request):
+    from kitsune.helpers import trans, trans_choice
+    from kitsune.facades import Lang
+
+    return {"locale": Lang.locale(), "welcome": trans("Welcome"), "apples": trans_choice("messages.apples", 3), "only_en": trans("messages.only_en")}
+
+
+Route.get("/lang", lang_probe).middleware("web", "locale")

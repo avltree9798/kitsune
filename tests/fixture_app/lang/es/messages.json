@@ -1,0 +1,7 @@
+{
+  "apples": "{0} No hay manzanas|{1} Hay una manzana|[2,*] Hay :count manzanas",
+  "greeting": {
+    "title": "Saludos",
+    "body": "Hola :name, tu código es :CODE (:Name)"
+  }
+}

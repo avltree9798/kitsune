@@ -1,0 +1,17 @@
+{
+  "required": "El campo :attribute es obligatorio.",
+  "min": {
+    "string": "El campo :attribute debe tener al menos :min caracteres.",
+    "numeric": "El valor de :attribute debe ser al menos :min."
+  },
+  "email": "El campo :attribute debe ser un correo válido.",
+  "attributes": {
+    "email": "correo electrónico",
+    "name": "nombre"
+  },
+  "custom": {
+    "title": {
+      "required": "Necesitamos un título."
+    }
+  }
+}
