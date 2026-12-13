@@ -16,7 +16,7 @@ from kitsune.console.commands.schedule import ScheduleList, ScheduleRun, Schedul
 
 from kitsune.console.commands.extra import (
     DbShow, DbTable, EnvCommand, EventList, MakeChannel, MakeException, MakeJob, MakeMail, MakeNotification, MakeObserver, MakeRule,
-    MakeScope, MakeView, StorageLink, VendorPublish,
+    MakeScope, MakeView, StorageLink, VendorPublish, ViewCache, ViewClear,
 )
 
 BUILTIN = [
@@ -27,5 +27,5 @@ BUILTIN = [
     CacheClear, CacheTable, NotificationsTable, PasswordResetTable, QueueClear, QueueFailed, QueueFailedTable, QueueFlush, QueueForget,
     QueueListen, QueueRestart, QueueRetry, QueueSize, QueueTable, QueueWork, SessionTable, ScheduleList, ScheduleRun, ScheduleWork,
     DbShow, DbTable, EnvCommand, EventList, MakeChannel, MakeException, MakeJob, MakeMail, MakeNotification, MakeObserver, MakeRule,
-    MakeScope, MakeView, StorageLink, VendorPublish,
+    MakeScope, MakeView, StorageLink, VendorPublish, ViewCache, ViewClear,
 ]

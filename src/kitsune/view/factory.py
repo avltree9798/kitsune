@@ -58,6 +58,9 @@ class ViewFactory:
             auto_reload=bool(app.make("config").get("app.debug", False)),
         )
         self._install_globals()
+        from kitsune.view.blade.engine import BladeEngine
+
+        self.blade = BladeEngine(self, [p for p in paths if p], app.resolve_path(cfg.get("compiled", "storage/framework/views")))
 
     def add_namespace(self, namespace: str, path: str) -> None:
         """``namespace::view.name`` resolves to ``path``, unless ``resources/views/vendor/<namespace>/`` overrides it."""
@@ -65,6 +68,9 @@ class ViewFactory:
 
         override = self.app.resource_path("views", "vendor", namespace)
         self._namespaces[namespace] = FileSystemLoader([override, path])
+        from pathlib import Path
+
+        self.blade.namespaces[namespace] = [Path(override), Path(path)]
         self.env.loader = ChoiceLoader([self._base_loader, PrefixLoader(self._namespaces, delimiter="::")])
 
     # -- naming ----------------------------------------------------------------------------
@@ -80,7 +86,7 @@ class ViewFactory:
         return None
 
     def exists(self, name: str) -> bool:
-        return self._template_name(name) is not None
+        return self.blade.exists(name) or self._template_name(name) is not None
 
     def make(self, name: str, data: dict[str, Any] | None = None, status: int = 200) -> View:
         return View(self, name, data or {}, status)
@@ -95,15 +101,16 @@ class ViewFactory:
         self._composers.append((pattern, callback))
 
     def render(self, name: str, data: dict[str, Any]) -> str:
-        template = self._template_name(name)
-        if template is None:
+        blade = self.blade.exists(name)
+        template = None if blade else self._template_name(name)
+        if template is None and not blade:
             raise FileNotFoundError(f"View [{name}] not found.")
         view = View(self, name, data)
         for pattern, cb in self._composers:
             if fnmatch.fnmatchcase(name, pattern):
                 cb(view)
         context = {**self.shared, **self._request_data(), **view.data}
-        output = self.env.get_template(template).render(**context)
+        output = self.blade.render(name, context) if blade else self.env.get_template(template).render(**context)
         if self.taps:
             self.taps.emit_sync(name, view.data)
         return output
@@ -140,11 +147,11 @@ class ViewFactory:
             req = current_request()
             return req.old(key, default) if req is not None else default
 
-        def auth_user() -> Any:
+        def auth_user(name: str | None = None) -> Any:
             req = current_request()
             if req is None:
                 return None
-            guard = app.make("auth").guard()
+            guard = app.make("auth").guard(name)
             return guard.cached_user(req) if hasattr(guard, "cached_user") else None
 
         self.env.globals.update(

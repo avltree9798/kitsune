@@ -200,8 +200,44 @@ class MakeChannel(GeneratorCommand):
         return {"Class": cls, "snake": Str.snake(cls).removesuffix("_channel")}
 
 
+BLADE_VIEW = """@extends('layouts.app')
+
+@section('title', '__TITLE__')
+
+@section('content')
+    <h1>__TITLE__</h1>
+@endsection
+"""
+
+
+class ViewClear(Command):
+    signature = "view:clear"
+    description = "Delete the compiled Blade views"
+
+    async def handle(self) -> int:
+        removed = self.app.make("view").blade.clear_compiled()
+        self.info(f"Compiled views cleared ({removed} removed).")
+        return 0
+
+
+class ViewCache(Command):
+    signature = "view:cache"
+    description = "Compile every Blade view ahead of time"
+
+    async def handle(self) -> int:
+        blade = self.app.make("view").blade
+        blade.clear_compiled()
+        try:
+            count = blade.compile_all()
+        except Exception as exc:
+            self.error(str(exc))
+            return 1
+        self.info(f"{count} Blade views cached successfully.")
+        return 0
+
+
 class MakeView(Command):
-    signature = "make:view {name : The view, e.g. admin.dashboard} {--force : Overwrite}"
+    signature = "make:view {name : The view, e.g. admin.dashboard} {--blade : Create a Blade view (.blade.html)} {--force : Overwrite}"
     description = "Create a new view"
     boots_services = False
 
@@ -213,11 +249,12 @@ class MakeView(Command):
             self.error("View names use letters, numbers and underscores, separated by dots.")
             return 1
         views = Path(self.app.resource_path("views"))
-        target = views.joinpath(*name.split(".")).with_suffix(".html")
+        target = views.joinpath(*name.split(".")[:-1], name.split(".")[-1] + (".blade.html" if self.option("blade") else ".html"))
         if target.exists() and not self.option("force"):
             self.error(f"View already exists: {target.relative_to(self.app.base_path())}")
             return 1
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(stubs.render(stubs.VIEW, Class=Str.headline(name.split(".")[-1])))
+        title = Str.headline(name.split(".")[-1])
+        target.write_text(BLADE_VIEW.replace("__TITLE__", title) if self.option("blade") else stubs.render(stubs.VIEW, Class=title))
         self.info(f"View [{target.relative_to(self.app.base_path())}] created successfully.")
         return 0
