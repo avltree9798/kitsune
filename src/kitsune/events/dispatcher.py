@@ -36,6 +36,12 @@ class Dispatcher:
     def forget(self, event: Any) -> None:
         self._listeners.pop(event, None)
 
+    def forget_listener(self, event: Any, listener: Any) -> None:
+        """Remove one listener (``forget`` removes them all); unknown listeners are ignored."""
+        listeners = self._listeners.get(event, [])
+        if listener in listeners:
+            listeners.remove(listener)
+
     def _matching(self, event: Any) -> list[Any]:
         found: list[Any] = []
         keys: list[Any] = []

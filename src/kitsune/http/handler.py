@@ -51,6 +51,10 @@ class ExceptionHandler:
         self._reporters.append(callback)
         return self
 
+    def forget_reporter(self, callback: Callable[[BaseException], Any]) -> None:
+        if callback in self._reporters:
+            self._reporters.remove(callback)
+
     def dont_report_(self, *types: type[BaseException]) -> "ExceptionHandler":
         self._dont_report.extend(types)
         return self

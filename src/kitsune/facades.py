@@ -73,6 +73,18 @@ class Search(Facade):
     accessor = "scout"
 
 
+class Pulse(Facade):
+    accessor = "pulse"
+
+
+class Telescope(Facade):
+    accessor = "telescope"
+
+
+class Horizon(Facade):
+    accessor = "horizon"
+
+
 class Socialite(Facade):
     accessor = "socialite"
 
@@ -168,5 +180,5 @@ class Event(Facade):
 
 __all__ = [
     "App", "Auth", "Broadcast", "Cache", "Concurrency", "Config", "DB", "Event", "Gate", "Hash", "Http", "Lang", "Log", "Bus", "Mail", "Notification", "Password", "Process", "Queue", "RateLimiter", "Redis", "Route", "Schedule", "Schema", "Storage", "Crypt",
-    "Feature", "Search", "Session", "Shokunin", "Socialite", "URL", "View",
+    "Feature", "Horizon", "Pulse", "Search", "Telescope", "Session", "Shokunin", "Socialite", "URL", "View",
 ]
