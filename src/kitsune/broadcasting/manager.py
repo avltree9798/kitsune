@@ -56,7 +56,17 @@ class BroadcastManager:
                 self.app.make("log").info(f"Broadcast [{name}] {event}", {"data": payload["data"]})
             elif driver == "redis":
                 await (await self._client()).publish(REDIS_CHANNEL, json.dumps(payload))
+            elif driver in ("reverb", "pusher"):
+                await self.pusher(driver).trigger(name, event, payload["data"], exclude)
             # "null": drop
+
+    def pusher(self, driver: str | None = None) -> Any:
+        """The HTTP client for Reverb or Pusher, from ``broadcasting.connections.<driver>`` (app_id, key, secret, host, port, scheme)."""
+        from kitsune.reverb.client import PusherClient
+
+        cfg = self.config.get("connections", {}).get(driver or self.driver_name(), {})
+        return PusherClient(str(cfg.get("app_id", "")), str(cfg.get("key", "")), str(cfg.get("secret", "")), cfg.get("host", "127.0.0.1"), int(cfg.get("port", 8080)),
+                            cfg.get("scheme", "http"), float(cfg.get("timeout", 10)))
 
     async def broadcast_event(self, event: Any) -> None:
         """Called by the dispatcher for events with ``should_broadcast = True``."""

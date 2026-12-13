@@ -13,8 +13,8 @@ class BroadcastServiceProvider(ServiceProvider):
 
     def boot(self) -> None:
         cfg = self.app.make("config").get("broadcasting", {})
-        if cfg.get("default", "null") == "null":
-            return                                                  # no endpoint is exposed unless broadcasting is switched on
+        if cfg.get("default", "null") in ("null", "reverb", "pusher"):
+            return                                                  # no endpoint is exposed unless the built-in server is switched on (Reverb and Pusher run their own)
         manager = self.app.make("broadcast")
         route = self.app.make("router").websocket(cfg.get("path", "/broadcasting/socket"), manager.socket_endpoint)
         route.middleware(*cfg.get("middleware", ["web"])).name("broadcasting.socket")
