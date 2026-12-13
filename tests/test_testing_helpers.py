@@ -54,7 +54,8 @@ async def test_a_known_schema_is_truncated_and_a_drifted_one_rebuilt(tmp_path, m
 async def test_in_memory_databases_are_always_built_fresh(app):
     from kitsune.testing import _server_key
 
-    assert _server_key(app) is None
+    if _server_key(app) is not None:
+        pytest.skip("this is about in-memory SQLite, the default; MySQL and PostgreSQL are servers")
     try:
         await refresh_database(app)
         await refresh_database(app)

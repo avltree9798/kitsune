@@ -7,6 +7,7 @@ application only appends to a Redis stream and ``shokunin pulse:work`` writes th
 
 from __future__ import annotations
 
+import asyncio
 import contextvars
 import inspect
 import json
@@ -52,6 +53,7 @@ class Pulse:
         self._auth: Callable[..., Any] | None = None
         self._user_resolver: Callable[[list[Any]], Any] | None = None
         self.failures: list[str] = []
+        self._ingesting = asyncio.Lock()                                  # one hand-over at a time: concurrent writers of the same buckets only fight each other
 
     # -- configuration -------------------------------------------------------------------------------------------------------------------
     def setting(self, key: str, default: Any = None) -> Any:
@@ -81,6 +83,8 @@ class Pulse:
         self._user_resolver = resolver
 
     async def resolve_users(self, ids: list[Any]) -> list[dict[str, Any]]:
+        if not ids:
+            return []
         if self._user_resolver is not None:
             result = self._user_resolver(ids)
             return list(await result if inspect.isawaitable(result) else result)
@@ -90,7 +94,8 @@ class Pulse:
         from kitsune.support.helpers import import_string
 
         model = import_string(path) if isinstance(path, str) else path
-        found = {str(u.get_key()): u for u in await model.where_in("id", ids).get()}
+        keys = [int(i) if str(i).isdigit() else i for i in ids]                                               # ids come back from storage as text; numeric keys must be numbers on PostgreSQL
+        found = {str(u.get_key()): u for u in await model.where_in("id", keys).get()}
         return [{"id": i, "name": getattr(found.get(str(i)), "name", None) or str(i), "extra": getattr(found.get(str(i)), "email", "") or ""} for i in ids]
 
     # -- recording -----------------------------------------------------------------------------------------------------------------------
@@ -156,7 +161,8 @@ class Pulse:
             return 0
         quiet = _QUIET.set(True)                              # whatever the ingest itself does (queries, cache) is not worth recording
         try:
-            await self.ingest(entries, values)
+            async with self._ingesting:
+                await self.ingest(entries, values)
             return len(entries) + len(values)
         except Exception as exc:
             self.failures.append(str(exc))

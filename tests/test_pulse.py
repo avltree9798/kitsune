@@ -84,7 +84,7 @@ async def test_sampled_entries_are_scaled_and_values_replaced(app, client):
     assert row["count"] == 4 and row["sum"] == 20                                                      # one in four sampled: count as four
     assert (await storage.aggregate("x", "count", 60, now=NOW))[0]["count"] == 1                       # an absurd rate is ignored
     assert await storage.values("system") == [{"key": "web-1", "timestamp": NOW + 10, "value": {"cpu": 20}}]
-    assert (await storage.values("note", ["n"]))[0]["value"] == "plain" and await storage.values("note", ["other"]) == []
+    assert (await storage.values("note", ["n"]))[0]["value"] == "plain" and await storage.values("note", ["other"]) == [] and await storage.values("note", []) == []
 
 
 async def test_series_fill_empty_buckets_and_follow_the_aggregate(app, client):
@@ -101,35 +101,12 @@ async def test_series_fill_empty_buckets_and_follow_the_aggregate(app, client):
     assert key_hash("a") == key_hash("a") != key_hash("b")
 
 
-async def test_a_lost_race_adds_to_the_winner_and_trim_and_purge_clean_up(app, client):
+async def test_concurrent_writers_add_to_the_same_buckets_and_trim_and_purge_clean_up(app, client):
     storage = app.make("pulse").storage()
-    connection = storage._connection()
-    real = connection.execute
-    inserted = []
-
-    async def racing(sql, bindings=None):
-        if sql.startswith("INSERT INTO pulse_aggregates") and not inserted:
-            inserted.append(1)
-            await real(sql, bindings)                                                                  # somebody else wins the insert...
-        return await real(sql, bindings)                                                               # ...so ours collides
-
-    connection.execute = racing
-    try:
-        await storage.store([Entry("race", "k", 5, NOW).count().sum()], [])
-        racing_values = []
-
-        async def racing_value(sql, bindings=None):
-            if sql.startswith("INSERT INTO pulse_values") and not racing_values:
-                racing_values.append(1)
-                await real(sql, bindings)
-            return await real(sql, bindings)
-
-        connection.execute = racing_value
-        await storage.store([], [Value("race", "k", "v", NOW)])
-    finally:
-        connection.execute = real
-    assert (await storage.aggregate("race", ["count", "sum"], 60, now=NOW))[0]["count"] >= 1
-    assert (await storage.values("race"))[0]["value"] == "v"
+    await asyncio.gather(*[storage.store([Entry("race", "k", n, NOW).count().sum().max().min().avg()], [Value("race", "k", f"v{n}", NOW + n)]) for n in range(1, 21)])
+    row = (await storage.aggregate("race", ["count", "sum", "max", "min", "avg"], 60, now=NOW))[0]
+    assert (row["count"], row["sum"], row["max"], row["min"]) == (20, 210, 20, 1) and row["avg"] == pytest.approx(10.5)
+    assert len(await storage.values("race")) == 1
     removed = await storage.trim(7 * 86400, now=NOW + 30 * 86400)
     assert removed > 0 and await storage.entries("race") == []
     await storage.store([Entry("keep", "k", 1, NOW).count()], [Value("keep", "k", "v", NOW)])
@@ -204,6 +181,7 @@ async def test_lazy_callbacks_failures_and_buffers_owned_by_other_apps(app, clie
 async def test_users_are_resolved_from_the_configured_model_or_a_custom_resolver(app, client):
     pulse = app.make("pulse")
     first = await User.create({"name": "Ada", "email": "ada@example.com", "password": "x"})
+    assert await pulse.resolve_users([]) == []
     rows = await pulse.resolve_users([first.id, 999])
     assert rows == [{"id": first.id, "name": "Ada", "extra": "ada@example.com"}, {"id": 999, "name": "999", "extra": ""}]
     app.make("config").set("auth.providers.users.model", None)
@@ -318,7 +296,7 @@ async def test_sampling_skips_entries_and_scales_counts(app, client):
 async def test_slow_queries_are_normalised_located_and_filtered(app, client):
     from app.models.post import Post
 
-    app.make("config").set("pulse.recorders.slow_queries", {"threshold": {"^SELECT \\* FROM \"?posts": 0, "default": 100000}, "location": True})
+    app.make("config").set("pulse.recorders.slow_queries", {"threshold": {"(?i)^select \\* from [`\"]?posts": 0, "default": 100000}, "location": True})
     pulse = app.make("pulse")
     pulse.register_recorders()
 
@@ -331,7 +309,7 @@ async def test_slow_queries_are_normalised_located_and_filtered(app, client):
     await client.get_json("/queries")
     rows = await pulse.storage().aggregate("slow_query", ["count", "max"], 60, "count")
     sql, location = json.loads(rows[0]["key"])
-    assert "IN (...)" in sql.upper() and "?" not in sql and len(rows) == 1 and location.rsplit(":", 1)[0].endswith("tests/test_pulse.py")
+    assert "IN (...)" in sql.upper() and "?" not in sql and "%s" not in sql and len(rows) == 1 and location.rsplit(":", 1)[0].endswith("tests/test_pulse.py")
     recorder = next(r for r in pulse.recorders if r.name == "slow_queries")
     recorder.options.update({"threshold": 0, "location": False, "ignore": ["^posts$"]})
     recorder.on_query("SELECT * FROM posts WHERE id = ?", [1], 5, "main")                               # an ignored table
@@ -729,3 +707,21 @@ async def test_edge_cases(app, client):
     with pytest.raises(RuntimeError):
         await RecordRequests(app).handle(Request(), failing)
     assert _BUFFER.get() is None                                                                          # the buffer is closed even when the request blows up
+
+
+def test_upserts_are_written_for_each_dialect():
+    from kitsune.pulse.storage import DatabaseStorage
+
+    sql, extra = DatabaseStorage._upsert("pulse_aggregates", "max", "mysql", {"value": 7})
+    assert "ON DUPLICATE KEY UPDATE value = CASE WHEN ? > value THEN ? ELSE value END" in sql and extra == [7, 7]
+    sql, extra = DatabaseStorage._upsert("pulse_aggregates", "avg", "mysql", {"value": 7})
+    assert sql.endswith("value = (value * count + ?) / (count + 1), count = count + 1") and extra == [7]
+    sql, extra = DatabaseStorage._upsert("pulse_aggregates", "count", "mysql", {"value": 1})
+    assert sql.endswith("value = value + ?") and extra == [1]
+    sql, extra = DatabaseStorage._upsert("pulse_values", "", "mysql", {"timestamp": 5, "value": "v"})
+    assert sql.endswith("ON DUPLICATE KEY UPDATE timestamp = ?, value = ?") and extra == [5, "v"]
+    sql, extra = DatabaseStorage._upsert("pulse_aggregates", "min", "other", {"value": 7})
+    assert "ON CONFLICT (bucket, period, type, aggregate, key_hash) DO UPDATE SET value = CASE WHEN excluded.value < pulse_aggregates.value THEN excluded.value" in sql and extra == []
+    sql, _ = DatabaseStorage._upsert("pulse_values", "", "other", {})
+    assert sql.endswith("ON CONFLICT (type, key_hash) DO UPDATE SET timestamp = excluded.timestamp, value = excluded.value")
+    assert DatabaseStorage._dialect(type("C", (), {"grammar": type("MySQLGrammar", (), {})()})()) == "mysql"

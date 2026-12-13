@@ -2,6 +2,7 @@
 import asyncio
 import io
 import logging
+import re
 
 import httpx
 import pytest
@@ -109,7 +110,7 @@ async def test_a_batch_groups_everything_a_request_did(app, client):
     queries = [e for e in batch if e["type"] == "query"]
     assert any("INSERT" in q["content"]["sql"].upper() and "posts" in q["content"]["sql"] for q in queries) and all(q["family_hash"] for q in queries)
     model = next(e for e in batch if e["type"] == "model")
-    assert model["content"]["action"] == "created" and model["content"]["model"].endswith("Post:1") and model["tags"] == ["Post:1"]
+    assert model["content"]["action"] == "created" and re.fullmatch(r"app\.models\.post\.Post:\d+", model["content"]["model"]) and model["tags"] == [model["content"]["model"].rsplit(".", 1)[1]]
     log = next(e for e in batch if e["type"] == "log")
     assert log["content"]["level"] == "info" and log["content"]["message"].startswith("handled") and log["content"]["context"] == {"x": 1}
     assert next(e for e in batch if e["type"] == "event")["content"]["name"] == "custom.event"

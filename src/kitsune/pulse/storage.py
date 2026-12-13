@@ -11,8 +11,6 @@ import json
 import time
 from typing import Any
 
-from pyloquent.exceptions import QueryException
-
 PERIODS = (60, 360, 1440, 10080)            # minutes; a period is split into 60 buckets, so a bucket lasts ``period`` seconds
 AGGREGATES = ("count", "min", "max", "sum", "avg")
 INTERVALS = {"1_hour": 60, "6_hours": 360, "24_hours": 1440, "7_days": 10080}
@@ -106,30 +104,50 @@ class DatabaseStorage:
             number = entry.scale
         elif name == "sum":
             number = number * entry.scale
-        where = "bucket = ? AND period = ? AND type = ? AND aggregate = ? AND key_hash = ?"
-        keys = [bucket, period, entry.type, name, digest]
-        update = {"count": "value = value + ?", "sum": "value = value + ?", "min": "value = CASE WHEN ? < value THEN ? ELSE value END",
-                  "max": "value = CASE WHEN ? > value THEN ? ELSE value END", "avg": "value = (value * count + ?) / (count + 1), count = count + 1"}[name]
-        bindings = [number, number] if name in ("min", "max") else [number]
         connection = self._connection()
-        sql = f"UPDATE pulse_aggregates SET {update} WHERE {where}"
-        if await connection.execute(sql, [*bindings, *keys]):
-            return
-        try:
-            await connection.execute("INSERT INTO pulse_aggregates (bucket, period, type, entry_key, key_hash, aggregate, value, count) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                                     [bucket, period, entry.type, entry.key, digest, name, number, 1 if name == "avg" else None])
-        except QueryException:                              # another worker created the bucket first: add to theirs
-            await connection.execute(sql, [*bindings, *keys])
+        sql, extra = self._upsert("pulse_aggregates", name, self._dialect(connection), {"value": number})
+        await connection.execute(sql, [bucket, period, entry.type, entry.key, digest, name, number, 1 if name == "avg" else None, *extra])
+
+    @staticmethod
+    def _dialect(connection: Any) -> str:
+        return "mysql" if connection.grammar.__class__.__name__ == "MySQLGrammar" else "other"
+
+    @staticmethod
+    def _upsert(table: str, aggregate: str, dialect: str, new: dict[str, Any]) -> tuple[str, list[Any]]:
+        """One statement that inserts a bucket or adds to it, whichever applies, so concurrent writers never collide (a failed INSERT would leave locks behind on MySQL).
+
+        Returns the SQL and the extra bindings it needs after the row's own: MySQL repeats the new values as parameters (``VALUES()`` is deprecated and MariaDB has no alias)."""
+        extra: list[Any] = []
+
+        def column(name: str) -> str:
+            if dialect == "mysql":
+                extra.append(new[name])
+                return "?"
+            return f"excluded.{name}"
+
+        def current(name: str) -> str:
+            return name if dialect == "mysql" else f"{table}.{name}"
+
+        value, count = current("value"), current("count")
+        if table == "pulse_values":
+            updates = f"timestamp = {column('timestamp')}, value = {column('value')}"
+            columns, marks, conflict = "timestamp, type, entry_key, key_hash, value", "?, ?, ?, ?, ?", "type, key_hash"
+        else:
+            columns, marks, conflict = "bucket, period, type, entry_key, key_hash, aggregate, value, count", "?, ?, ?, ?, ?, ?, ?, ?", "bucket, period, type, aggregate, key_hash"
+            if aggregate in ("count", "sum"):
+                updates = f"value = {value} + {column('value')}"
+            elif aggregate in ("min", "max"):
+                operator = "<" if aggregate == "min" else ">"
+                updates = f"value = CASE WHEN {column('value')} {operator} {value} THEN {column('value')} ELSE {value} END"
+            else:
+                updates = f"value = ({value} * {count} + {column('value')}) / ({count} + 1), count = {count} + 1"
+        head = f"INSERT INTO {table} ({columns}) VALUES ({marks})"
+        return (f"{head} ON DUPLICATE KEY UPDATE {updates}" if dialect == "mysql" else f"{head} ON CONFLICT ({conflict}) DO UPDATE SET {updates}"), extra
 
     async def _set(self, value: Value) -> None:
-        connection, digest = self._connection(), key_hash(value.key)
-        changed = await connection.execute("UPDATE pulse_values SET timestamp = ?, value = ? WHERE type = ? AND key_hash = ?", [value.timestamp, value.value, value.type, digest])
-        if changed:
-            return
-        try:
-            await connection.execute("INSERT INTO pulse_values (timestamp, type, entry_key, key_hash, value) VALUES (?, ?, ?, ?, ?)", [value.timestamp, value.type, value.key, digest, value.value])
-        except QueryException:
-            await connection.execute("UPDATE pulse_values SET timestamp = ?, value = ? WHERE type = ? AND key_hash = ?", [value.timestamp, value.value, value.type, digest])
+        connection = self._connection()
+        sql, extra = self._upsert("pulse_values", "", self._dialect(connection), {"timestamp": value.timestamp, "value": value.value})
+        await connection.execute(sql, [value.timestamp, value.type, value.key, key_hash(value.key), value.value, *extra])
 
     # -- maintenance ---------------------------------------------------------------------------------------------------------------------
     async def trim(self, keep_seconds: int, now: float | None = None) -> int:
@@ -227,6 +245,8 @@ class DatabaseStorage:
     async def values(self, type_: str, keys: list[str] | None = None) -> list[dict[str, Any]]:
         query = self._table("pulse_values").where("type", type_)
         if keys is not None:
+            if not keys:
+                return []
             query = query.where_in("entry_key", keys)
         return [{"key": r["entry_key"], "timestamp": int(r["timestamp"]), "value": json.loads(r["value"]) if str(r["value"])[:1] in "[{" else r["value"]} for r in await query.get()]
 

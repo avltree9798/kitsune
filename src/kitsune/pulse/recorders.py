@@ -155,7 +155,7 @@ class SlowQueries(Recorder):
     def on_query(self, sql: str, bindings: list[Any], milliseconds: float, connection: str) -> None:
         if milliseconds < self.threshold(sql) or matches(self.options.get("ignore", IGNORED_TABLES), self._table(sql)) or not self.sampled():
             return
-        collapsed = re.sub(r"\(\s*\?(?:\s*,\s*\?)*\s*\)", "(...)", sql)
+        collapsed = re.sub(r"\(\s*(?:\?|%s|\$\d+)(?:\s*,\s*(?:\?|%s|\$\d+))*\s*\)", "(...)", sql)
         key = json.dumps([collapsed, self.location() if self.options.get("location", True) else None])
         self.pulse.record("slow_query", key, round(milliseconds)).max().count().sampled(self.scale)
 
