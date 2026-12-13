@@ -127,7 +127,7 @@ class Folio:
             for parameter, (model, column) in page.bindings.items():
                 cls = self._model(model)
                 value = data.get(parameter)
-                found = await (cls.where(column, value).first() if column else cls.find(value))
+                found = await (cls.where(column, value).first() if column else cls.find(int(value) if str(value).isdigit() else value))        # (PostgreSQL will not compare text with an integer key)
                 if found is None:
                     raise HttpException(404, f"{model} not found.")
                 data[parameter] = found
