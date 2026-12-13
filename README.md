@@ -13,7 +13,7 @@ python shokunin serve             # http://127.0.0.1:8000
 python shokunin test -- -q
 ```
 
-Optional extras: `kitsune-framework[redis]`, `[mysql]` (aiomysql), `[pgsql]` (asyncpg). SQLite works out of the box.
+Optional extras: `kitsune-framework[redis]`, `[mysql]` (aiomysql), `[pgsql]` (asyncpg), `[sftp]` (asyncssh: SFTP disks and Envoy), `[dusk]` (Playwright), `[pint]` (Ruff). SQLite works out of the box.
 
 Everything database-related is `async` (Pyloquent is async-first); controllers may be `async def` or plain `def`.
 
@@ -73,7 +73,7 @@ async def test_policy_blocks_other_users(client, alice, bob):
 | Migrations, seeders, factories | Pyloquent `Migration`, `Seeder`, `Factory`; `shokunin migrate`, `migrate:rollback`, `migrate:fresh`, `db:seed` |
 | Session, flash, `old()`, `$errors`, CSRF | array/file/database/cache/cookie sessions (signed cookie id), flash lifecycle, `old()`, `errors`, `VerifyCsrfToken` |
 | Auth guards (session/token), `Auth::attempt`, Gate, policies | `Auth.attempt`, session + token guards, `Gate`, policies auto-discovered at `app/policies/<model>_policy.py` |
-| Blade | **Jinja2** (layouts, escaping, `route()`, `csrf_field()`, `old()`, `errors`) |
+| Blade, components | **Blade** (`*.blade.html`, compiled to cached Python: `@if/@foreach/@extends/@section/@push/@include/@auth/@can/@error/@json/@class`, `<x-component>` with slots, `@props`, `@aware`) and **Jinja2**, side by side |
 | API resources | `JsonResource`, `.collection()`, `when()`, `merge_when()` |
 | `make:model/controller/request/middleware/policy/provider/seeder/factory/command/event/listener/test/migration` | the same names under `shokunin make:...` |
 | `route:list`, `tinker`, `serve`, `about`, `inspire`, `key:generate` | the same |
@@ -83,7 +83,7 @@ async def test_policy_blocks_other_users(client, alice, bob):
 
 - **Async.** `await request.user()`, `await Auth.attempt(...)`, `await Gate.allows(...)`. `Auth` user lookups hit the database, so they cannot be sync.
 - **Config** files expose a `config = {...}` dict. Python keywords get a trailing underscore: `except_`, `Rule.in_`, `RateLimiter.for_`.
-- **Views are Jinja2, not Blade syntax.** Templates are developer-authored code: never render a template built from user input.
+- **Blade expressions are Python** (`{{ user.name }}`, `@foreach(items as item)`, `@if(count > 1)`), not PHP; a view is Blade when its file is `name.blade.html`, Jinja2 otherwise. Templates are developer-authored code: never render a template built from user input.
 - **`request.expects_json()`** is also true for JSON-bodied requests, so API clients get JSON errors without sending `Accept`.
 - **Spelling is British** (`authorise`, `colour`).
 
@@ -101,11 +101,38 @@ async def test_policy_blocks_other_users(client, alice, bob):
 | Storage | Local disks with path-traversal protection, signed temporary URLs, content-sniffed uploads, `storage:link` |
 | Real time | WebSockets, public/private/presence channels, Redis fan-out, `Origin` checks |
 | Everything else | Scheduler (`schedule:run/work`), localisation (pluralisation, locale negotiation), `Str`/`Arr`/`Number`/`Uri`, `Http` client with retries, `Process`, `Concurrency`, `Context`, encrypted cookies, `Crypt`, signed URLs |
-| Tooling | `shokunin` with 67 commands and `make:*` generators, `kitsune new`, a test client with Laravel-style assertions, database assertions, `Event/Mail/Queue/Notification/Bus` fakes |
+| Tooling | `shokunin` with 80+ commands and `make:*` generators, `kitsune new`, a test client with Laravel-style assertions, database assertions, `Event/Mail/Queue/Notification/Bus` fakes |
+
+## The ecosystem
+
+Everything below is built in, registered by adding its provider to `bootstrap/providers.py` (or `config/app.py`).
+
+| Laravel | Kitsune | Notes |
+|---|---|---|
+| S3 / SFTP disks | `Storage` disks `s3`, `sftp` | S3 and S3-compatible (SigV4 in-house), temporary URLs; SFTP verifies the host key |
+| Mail transports | `ses`, `mailgun`, `postmark`, `resend`, `sendmail`, `roundrobin` | HTTP APIs, no SDKs |
+| Queue / cache drivers | SQS, Beanstalkd; Memcached, DynamoDB | |
+| Notification / log channels | Slack, Vonage, Twilio, webhook; Slack, syslog, errorlog | |
+| Sanctum | `kitsune.auth.sanctum.SanctumServiceProvider` | personal access tokens with abilities and expiry, SPA cookies |
+| Passport | `kitsune.auth.passport.PassportServiceProvider` | OAuth 2 server: authorisation code with PKCE, client credentials, refresh, personal tokens, scopes; RS256 JWTs |
+| Socialite | `Socialite` | GitHub, Google, Facebook, GitLab, Bitbucket, LinkedIn, Slack, X |
+| Pennant | `Feature` | class and closure features, scopes, database/array stores |
+| Scout | `Search`, `Searchable` | database, collection, Meilisearch, Typesense |
+| Cashier | `Billable` | Stripe: customers, payment methods, charges, invoices, subscriptions, checkout, signed webhooks |
+| Horizon | `kitsune.horizon.HorizonServiceProvider` | supervisors with balancing, metrics, tags, failed jobs, wait alerts, dashboard, `horizon:*` |
+| Telescope | `kitsune.telescope.TelescopeServiceProvider` | 17 watchers, batches per request/command/job, redaction, dashboard |
+| Pulse | `kitsune.pulse.PulseServiceProvider` | recorders, bucketed aggregates, Redis ingest, `pulse:check`, dashboard |
+| Reverb | `kitsune.reverb.ReverbServiceProvider`, `shokunin reverb:start` | a Pusher-protocol server (Echo and pusher-js work unchanged), HTTP API, Redis scaling |
+| Dusk | `kitsune.dusk` | Playwright-driven `Browser` with ~100 assertions and waits, page objects, components |
+| Vite | `vite()` in templates | hot file, manifest, preloads, CSP nonces; the skeleton ships the setup |
+| Livewire, Volt | `kitsune.livewire.LivewireServiceProvider` | server-driven components with signed state and a JS runtime; single-file components; `Livewire.test` |
+| Folio | `kitsune.folio.FolioServiceProvider` | `resources/views/pages` become routes: `[id]`, `[Model]`, `[...rest]` |
+| Octane | `shokunin octane:start/reload/stop/status` | multi-worker server, shared-memory tables, `Octane.concurrently` |
+| Pint, Sail, Envoy, Homestead | `shokunin pint`, `sail:install`, `envoy:run`, `homestead:make` | Ruff-based style fixer, Docker environment, SSH task runner, Vagrant box |
 
 ## Differences and limitations
 
-- **Views are Jinja2, not Blade.** There is no Blade-syntax compiler; layouts, escaping and `route()`, `csrf_field()`, `old()`, `errors` are provided as Jinja globals.
+- **Blade expressions are Python,** and `@can` checks run without waiting for I/O (a policy that queries the database should be checked in the controller).
 - **Time travel in tests:** use [`freezegun`](https://github.com/spulec/freezegun) (`with freeze_time(...)`); the scheduler and signed URLs read the wall clock.
 - **Pyloquent limits.** `insert_or_ignore` always reports success. `migrate:fresh` is implemented by Kitsune itself (it drops every table on SQLite, MySQL and PostgreSQL); `migrate:rollback` uses Pyloquent's runner.
 - **`distinct`** compares list positions (`items.*.name`); it does not compare keys of mappings.

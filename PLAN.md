@@ -213,3 +213,10 @@ mirroring the Laravel docs (British spelling, snake_case), a test file, a README
 
 Build order: Tier 1 items in the order listed (drivers first, then packages that build on them); Tier 2 after 1.7 (Sanctum) and 1.1; Tier 3 3.1→3.2 first
 (everything UI depends on them), then 3.3→3.4→3.5, then the tooling items. Each item is a separate commit; CI must stay green on all nine jobs.
+
+### Status (2026-12-13)
+
+Every item above is built, tested against real services or real browsers where one exists (Redis, MySQL, PostgreSQL, Memcached, Beanstalkd, Meilisearch, Typesense, moto for AWS,
+asyncssh, Chromium via Playwright, a real uvicorn server) and held to the 100% line and branch coverage gate. Because the three tiers were finished together, they are released
+together as **0.2.0**. Deliberate boundaries: Cashier and Passport are verified against fakes and RFC vectors, not live accounts; `@can` in Blade runs checks that do not wait for I/O.
+
