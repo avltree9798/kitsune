@@ -77,6 +77,18 @@ class Vite(Facade):
     accessor = "vite"
 
 
+class Livewire(Facade):
+    accessor = "livewire"
+
+
+class Volt(Facade):
+    accessor = "volt"
+
+
+class Folio(Facade):
+    accessor = "folio"
+
+
 class Pulse(Facade):
     accessor = "pulse"
 
@@ -184,5 +196,5 @@ class Event(Facade):
 
 __all__ = [
     "App", "Auth", "Broadcast", "Cache", "Concurrency", "Config", "DB", "Event", "Gate", "Hash", "Http", "Lang", "Log", "Bus", "Mail", "Notification", "Password", "Process", "Queue", "RateLimiter", "Redis", "Route", "Schedule", "Schema", "Storage", "Crypt",
-    "Feature", "Horizon", "Pulse", "Search", "Telescope", "Vite", "Session", "Shokunin", "Socialite", "URL", "View",
+    "Feature", "Horizon", "Pulse", "Folio", "Livewire", "Search", "Telescope", "Vite", "Volt", "Session", "Shokunin", "Socialite", "URL", "View",
 ]

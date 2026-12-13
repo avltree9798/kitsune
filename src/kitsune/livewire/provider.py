@@ -71,6 +71,7 @@ class LivewireController:
 
 
 def _commands() -> list[type]:
+    from kitsune.console.command import Command
     from kitsune.console.commands.make import GeneratorCommand
     from kitsune.support.str import Str
 
@@ -108,7 +109,34 @@ def _commands() -> list[type]:
             self.info(f"Component [{target.relative_to(self.app.base_path())}] and view [{view.relative_to(self.app.base_path())}] created successfully.")
             return 0
 
-    return [MakeLivewire]
+    class MakeVolt(Command):
+        signature = "make:volt {name : The component, e.g. posts.create} {--class : Use the class API instead of functions} {--force : Overwrite}"
+        description = "Create a single-file Volt component"
+        boots_services = False
+
+        async def handle(self) -> int:
+            from pathlib import Path as P
+
+            raw = str(self.argument("name"))
+            if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*(\.[A-Za-z][A-Za-z0-9_-]*)*", raw):
+                self.error(f'Invalid name "{raw}".')
+                return 1
+            parts = [p.replace("_", "-").lower() for p in raw.split(".")]
+            mount = self.app.make("config").get("volt.mount", ["resources/views/livewire"])[0]
+            target = P(self.app.resolve_path(mount)).joinpath(*parts[:-1], f"{parts[-1]}.blade.html")
+            if target.exists() and not self.option("force"):
+                self.error(f"File already exists: {target}")
+                return 1
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if self.option("class"):
+                script = f"class {Str.studly(parts[-1].replace('-', '_'))}(Component):\n    count: int = 0\n\n    def increment(self):\n        self.count += 1\n"
+            else:
+                script = "state(count=0)\n\ndef increment(this):\n    this.count += 1\n"
+            target.write_text(f"@volt\n{script}@endvolt\n\n<div>\n    <button wire:click=\"increment\">{{{{ count }}}}</button>\n</div>\n")
+            self.info(f"Volt component [{target}] created successfully.")
+            return 0
+
+    return [MakeLivewire, MakeVolt]
 
 
 class LivewireServiceProvider(ServiceProvider):
@@ -127,6 +155,10 @@ class LivewireServiceProvider(ServiceProvider):
             return manager
 
         self.app.singleton("livewire", build)
+        from kitsune.livewire.volt import Volt
+
+        self.app.singleton("volt", lambda c: Volt(c))
+        self.app.alias("volt", Volt)
         self.app.alias("livewire", Livewire)
         self.app.make("middleware.registry").append_to_group("web", ResolveLivewire)
         self.commands(_commands())

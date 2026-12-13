@@ -47,6 +47,9 @@ class Livewire:
         """A registered name, or ``app.livewire.<name>`` by convention. Nothing else: the browser cannot name an arbitrary class."""
         if name in self.components:
             return self.components[name]
+        volt = self.app.make("volt").component(name) if re.fullmatch(r"[a-z0-9]+(?:[-.][a-z0-9]+)*", name) else None
+        if volt is not None:
+            return volt
         if not re.fullmatch(r"[a-z0-9]+(?:[-.][a-z0-9]+)*", name):
             raise LivewireError(f"[{name}] is not a valid component name.")
         parts = [p.replace("-", "_") for p in name.split(".")]
@@ -86,6 +89,12 @@ class Livewire:
         expected = self.checksum(snapshot.get("data"), snapshot.get("memo"))
         if not hmac.compare_digest(str(snapshot.get("checksum", "")), expected):
             raise LivewireError("The component's state has been tampered with.")
+
+    async def test(self, component: Any, parameters: dict[str, Any] | None = None) -> Any:
+        """``(await Livewire.test(Counter)).call("increment").assert_set("count", 1)`` (awaiting each step): a component, driven without a browser."""
+        from kitsune.livewire.testing import Testable
+
+        return await Testable.create(self, component, parameters)
 
     # -- creating and rendering ------------------------------------------------------------------------------------------------------------------------
     def _instantiate(self, name: str, component_id: str | None = None) -> Component:

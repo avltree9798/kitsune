@@ -28,6 +28,7 @@ class BladeEngine:
         self._helpers: dict[str, Any] | None = None
         self.component_stack: list[dict[str, Any]] = []
         self.components: dict[str, Any] = {}                      # alias -> class or view name
+        self.aliases: dict[str, Path] = {}                         # view name -> file, for views whose names cannot be spelled as dotted paths (Folio pages)
         self.component_namespaces: dict[str, str] = {}            # prefix -> python package holding component classes
         self.depth = 0
 
@@ -56,7 +57,12 @@ class BladeEngine:
         return self._helpers
 
     # -- finding ----------------------------------------------------------------------------------------------------------------------------------------
+    def alias(self, name: str, path: Path) -> None:
+        self.aliases[name] = Path(path)
+
     def find(self, name: str) -> Path | None:
+        if name in self.aliases:
+            return self.aliases[name]
         namespace, sep, rest = name.partition("::")
         relative = rest.replace(".", "/") + EXTENSION if sep else name.replace(".", "/") + EXTENSION
         roots = self.namespaces.get(namespace, []) if sep else self.paths
