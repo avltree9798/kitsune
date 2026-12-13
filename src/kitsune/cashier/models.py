@@ -7,7 +7,7 @@ from kitsune.database import Model
 
 
 def _now() -> _dt.datetime:
-    return _dt.datetime.now()
+    return _dt.datetime.now().replace(microsecond=0)       # whole seconds: MySQL rounds fractions on insert, which could move "now" into the future
 
 
 def _from_timestamp(value: Any) -> _dt.datetime | None:

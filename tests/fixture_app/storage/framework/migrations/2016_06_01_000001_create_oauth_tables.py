@@ -9,12 +9,12 @@ class CreateOauthTables(Migration):
             t.timestamps()))
         await schema.create("oauth_auth_codes", lambda t: (
             t.string("id", 100).unique(), t.string("user_id", 64), t.string("client_id", 64), t.text("scopes").nullable(), t.boolean("revoked").default(False),
-            t.string("redirect_uri", 500).nullable(), t.string("code_challenge", 128).nullable(), t.string("code_challenge_method", 10).nullable(), t.timestamp("expires_at").nullable()))
+            t.string("redirect_uri", 500).nullable(), t.string("code_challenge", 128).nullable(), t.string("code_challenge_method", 10).nullable(), t.date_time("expires_at").nullable()))
         await schema.create("oauth_access_tokens", lambda t: (
             t.string("id", 100).unique(), t.string("user_id", 64).nullable(), t.string("client_id", 64), t.string("name").nullable(), t.text("scopes").nullable(),
-            t.boolean("revoked").default(False), t.timestamps(), t.timestamp("expires_at").nullable()))
+            t.boolean("revoked").default(False), t.timestamps(), t.date_time("expires_at").nullable()))
         await schema.create("oauth_refresh_tokens", lambda t: (
-            t.string("id", 100).unique(), t.string("access_token_id", 100), t.boolean("revoked").default(False), t.timestamp("expires_at").nullable()))
+            t.string("id", 100).unique(), t.string("access_token_id", 100), t.boolean("revoked").default(False), t.date_time("expires_at").nullable()))
 
     async def down(self, schema: SchemaBuilder) -> None:
         for table in ("oauth_refresh_tokens", "oauth_access_tokens", "oauth_auth_codes", "oauth_clients"):

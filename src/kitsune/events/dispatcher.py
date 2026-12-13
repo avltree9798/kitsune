@@ -6,12 +6,14 @@ import inspect
 from typing import Any, Callable
 
 from kitsune.support.str import Str
+from kitsune.support.taps import Taps
 
 
 class Dispatcher:
     def __init__(self, app: Any = None) -> None:
         self.app = app
         self._listeners: dict[Any, list[Any]] = {}
+        self.taps = Taps()               # every dispatched event, for recording tools (called with the event and its payload)
 
     def listen(self, event: Any, listener: Any = None) -> Any:
         """``listen(UserRegistered, handler)`` or as a decorator: ``@events.listen(UserRegistered)``."""
@@ -51,6 +53,8 @@ class Dispatcher:
     async def dispatch(self, event: Any, *payload: Any) -> list[Any]:
         """Call every listener. For class events the instance is passed; for string events ``*payload``."""
         results: list[Any] = []
+        if self.taps:
+            await self.taps.emit(event, payload)
         for listener in self._matching(event):
             args = payload if isinstance(event, str) else (event,)
             results.append(await self._call(listener, event, args))

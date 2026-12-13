@@ -5,10 +5,12 @@ from __future__ import annotations
 import asyncio
 import datetime as _dt
 import inspect
+import time
 import zoneinfo
 from typing import Any, Callable
 
 from kitsune.scheduling.cron import CronExpression
+from kitsune.support.taps import Taps
 
 
 async def _maybe(v: Any) -> Any:
@@ -23,6 +25,8 @@ def _hm(value: str) -> tuple[int, int]:
 
 
 class ScheduledEvent:
+    taps = Taps()          # (event, exception | None, milliseconds): task runs, for recording tools such as Telescope and Pulse
+
     def __init__(self, schedule: "Schedule", kind: str, target: Any, description: str) -> None:
         self.schedule, self.kind, self.target, self.description = schedule, kind, target, description
         self.expression = "* * * * *"
@@ -216,14 +220,17 @@ class ScheduledEvent:
             if not await lock.acquire():
                 return False
             locks.append(lock)
+        started = time.perf_counter()
         try:
             for cb in self._before:
                 await _maybe(cb())
             await self._execute(app)
             for cb in self._on_success:
                 await _maybe(cb())
+            await ScheduledEvent.taps.emit(self, None, (time.perf_counter() - started) * 1000)
         except Exception as exc:
             self.last_exception = exc
+            await ScheduledEvent.taps.emit(self, exc, (time.perf_counter() - started) * 1000)
             for cb in self._on_failure:
                 await _maybe(cb(exc))
             if not self._on_failure:

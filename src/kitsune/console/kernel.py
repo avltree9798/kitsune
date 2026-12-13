@@ -8,10 +8,12 @@ import importlib.util
 import inspect
 import io
 import sys
+import time
 from pathlib import Path
 from typing import Any, Callable
 
 from kitsune.console.command import Command, InputError, Output
+from kitsune.support.taps import Taps
 
 
 class ClosureCommand(Command):
@@ -40,6 +42,8 @@ class ClosureCommand(Command):
 
 
 class ConsoleKernel:
+    taps = Taps()          # (name, arguments, options, exit code, milliseconds): finished commands, for recording tools such as Telescope
+
     def __init__(self, app: Any) -> None:
         self.app = app
         self.commands: dict[str, Command] = {}
@@ -131,11 +135,15 @@ class ConsoleKernel:
             out.write(out.styled(str(exc), "1;37;41"))
             return 1
         started_here = cmd.boots_services and not self.app._started      # only shut down what *we* started
+        began = time.perf_counter()
+        code: Any = None
         try:
             if cmd.boots_services:
                 await self.app.ensure_started()
             code = await cmd.handle()
         finally:
+            if ConsoleKernel.taps:
+                await ConsoleKernel.taps.emit(name, cmd.arguments(), cmd.options(), int(code or 0), (time.perf_counter() - began) * 1000)
             if started_here:
                 await self.app.shutdown()
         return int(code or 0)

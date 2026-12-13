@@ -1,5 +1,6 @@
 """Session store behaviour, handlers' edge cases, cookie signing and the facade proxy."""
 import json
+import time
 
 import pytest
 
@@ -102,6 +103,7 @@ async def test_corrupt_stored_data_and_unsafe_ids_start_fresh(tmp_path):
 def test_array_handler_expires_entries():
     handler = ArrayHandler(0)
     handler.write("e" * 40, "data")
+    time.sleep(0.02)                                                                          # "older than 0 seconds" needs the clock to have moved
     assert handler.read("e" * 40) == "" and handler.read("never-existed") == ""
     handler.destroy("e" * 40)
 
@@ -119,6 +121,7 @@ def test_file_handler_is_safe_and_tolerant(tmp_path):
         handler._file("../escape")
     expired = FileHandler(str(tmp_path / "expired"), 0)
     expired.write(sid, "x")
+    time.sleep(0.02)
     assert expired.read(sid) == ""
 
 

@@ -5,9 +5,12 @@ from __future__ import annotations
 import asyncio
 import fnmatch
 import inspect
+import time
 from typing import Any, Callable
 
 import httpx
+
+from kitsune.support.taps import Taps
 
 
 class RequestException(Exception):
@@ -188,6 +191,8 @@ class PendingRequest:
 class HttpClient:
     """The ``Http`` facade root. ``fake()`` swaps real network access for canned responses."""
 
+    taps = Taps()          # (method, url, response | None, error | None, milliseconds): outgoing requests, for recording tools such as Telescope and Pulse
+
     def __init__(self, app: Any = None) -> None:
         self.app = app
         self._fakes: list[tuple[str, Any]] | None = None
@@ -203,6 +208,20 @@ class HttpClient:
         return getattr(self._pending(), name)
 
     async def _request(self, pending: PendingRequest, method: str, url: str, params: dict[str, Any] | None, data: Any) -> HttpResponse:
+        started = time.perf_counter()
+        error: BaseException | None = None
+        response: HttpResponse | None = None
+        try:
+            response = await self._send(pending, method, url, params, data)
+            return response
+        except BaseException as exc:
+            error = exc
+            raise
+        finally:
+            if HttpClient.taps:
+                await HttpClient.taps.emit(method, url, response, error, (time.perf_counter() - started) * 1000)
+
+    async def _send(self, pending: PendingRequest, method: str, url: str, params: dict[str, Any] | None, data: Any) -> HttpResponse:
         kwargs: dict[str, Any] = {"params": params, "headers": pending._headers, "auth": pending._auth}
         if data is not None and method != "GET":
             kwargs["data" if pending._body_kind == "form" else "json"] = data

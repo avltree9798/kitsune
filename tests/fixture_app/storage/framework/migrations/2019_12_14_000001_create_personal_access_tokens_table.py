@@ -11,7 +11,7 @@ class CreatePersonalAccessTokensTable(Migration):
             t.string("token", 64).unique(),
             t.text("abilities").nullable(),
             t.timestamp("last_used_at").nullable(),
-            t.timestamp("expires_at").nullable(),
+            t.date_time("expires_at").nullable(),
             t.timestamps(),
         ))
 

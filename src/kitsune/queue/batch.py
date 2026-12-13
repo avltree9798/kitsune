@@ -8,6 +8,7 @@ from typing import Any
 
 from kitsune.queue.job import Job, PendingDispatch, job_path
 from kitsune.support.helpers import import_string
+from kitsune.support.taps import Taps
 
 
 def _app() -> Any:
@@ -25,6 +26,7 @@ def _callable_path(cb: Any) -> str:
 
 
 class Batch:
+    taps = Taps()          # (batch id, metadata): dispatched batches, for recording tools such as Telescope
     def __init__(self, batch_id: str, meta: dict[str, Any]) -> None:
         self.id, self.meta = batch_id, meta
 
@@ -142,4 +144,6 @@ class PendingBatch:
         for job in self.jobs:
             job.batch_id = batch_id
             await PendingDispatch(job).on_queue(self._queue or job.queue or "default").on_connection(self._connection or job.connection or "")._dispatch()
+        if Batch.taps:
+            await Batch.taps.emit(batch_id, meta)
         return Batch(batch_id, meta)

@@ -37,6 +37,24 @@ jobs:
         ports: ["56379:6379"]
         options: >-
           --health-cmd="redis-cli ping" --health-interval=5s --health-timeout=5s --health-retries=20
+      memcached:
+        image: memcached:1.6
+        ports: ["51211:11211"]
+      beanstalkd:
+        image: schickling/beanstalkd
+        ports: ["51300:11300"]
+      meilisearch:
+        image: getmeili/meilisearch:v1.10
+        env:
+          MEILI_MASTER_KEY: masterkey123456
+          MEILI_NO_ANALYTICS: "true"
+        ports: ["57700:7700"]
+      typesense:
+        image: typesense/typesense:27.1
+        env:
+          TYPESENSE_DATA_DIR: /tmp
+          TYPESENSE_API_KEY: xyz
+        ports: ["58108:8108"]
 
     steps:
       - uses: actions/checkout@v4

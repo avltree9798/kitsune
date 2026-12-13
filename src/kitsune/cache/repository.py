@@ -11,6 +11,7 @@ import time
 from typing import Any, Callable
 
 from kitsune.cache.stores import MISSING, Store
+from kitsune.support.taps import Taps
 
 
 async def _maybe(v: Any) -> Any:
@@ -88,6 +89,8 @@ class Lock:
 
 
 class Repository:
+    taps = Taps()                       # ("hit" | "missed" | "written" | "forgotten", key): what recording tools such as Telescope listen to
+
     def __init__(self, store: Store, prefix: str = "") -> None:
         self.store = store
         self.prefix = prefix
@@ -99,7 +102,11 @@ class Repository:
     async def get(self, key: str, default: Any = None) -> Any:
         value = await self.store.get(self._k(key))
         if value is MISSING:
+            if self.taps:
+                await self.taps.emit("missed", key, None)
             return await _maybe(default() if callable(default) else default)
+        if self.taps:
+            await self.taps.emit("hit", key, value)
         return value
 
     async def get_many(self, keys: list[str]) -> dict[str, Any]:
@@ -123,6 +130,8 @@ class Repository:
             await self.store.forget(self._k(key))
             return
         await self.store.put(self._k(key), value, ttl_s)
+        if self.taps:
+            await self.taps.emit("written", key, value)
 
     async def put_many(self, values: dict[str, Any], ttl: Any = None) -> None:
         for k, v in values.items():
@@ -136,9 +145,14 @@ class Repository:
 
     async def forever(self, key: str, value: Any) -> None:
         await self.store.put(self._k(key), value, None)
+        if self.taps:
+            await self.taps.emit("written", key, value)
 
     async def forget(self, key: str) -> bool:
-        return await self.store.forget(self._k(key))
+        removed = await self.store.forget(self._k(key))
+        if self.taps:
+            await self.taps.emit("forgotten", key, None)
+        return removed
 
     delete = forget
 

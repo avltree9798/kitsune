@@ -9,6 +9,8 @@ import os
 import sys
 from typing import Any
 
+from kitsune.support.taps import Taps
+
 LEVELS = {
     "debug": logging.DEBUG, "info": logging.INFO, "notice": logging.INFO + 5, "warning": logging.WARNING,
     "error": logging.ERROR, "critical": logging.CRITICAL, "alert": logging.CRITICAL + 5, "emergency": logging.CRITICAL + 10,
@@ -61,6 +63,7 @@ class SlackWebhookHandler(logging.Handler):
 
 
 class Channel:
+    taps = Taps()          # (level, message, context): what recording tools such as Telescope listen to
     def __init__(self, name: str, loggers: list[logging.Logger]) -> None:
         self.name = name
         self._loggers = loggers
@@ -73,6 +76,8 @@ class Channel:
             message = f"{message} {json.dumps(context, default=str)}"
         for lg in self._loggers:
             lg.log(LEVELS[level], message, exc_info=exc_info)
+        if Channel.taps:
+            Channel.taps.emit_sync(level, message, context)
 
     def debug(self, m: str, context: dict | None = None, **kw: Any) -> None: self.log("debug", m, context, **kw)
     def info(self, m: str, context: dict | None = None, **kw: Any) -> None: self.log("info", m, context, **kw)

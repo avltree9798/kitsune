@@ -9,14 +9,38 @@ from __future__ import annotations
 from typing import Any, ClassVar
 
 from pyloquent import Model as PyloquentModel
+from pyloquent.observers import ModelObserver
 
 from kitsune.support.str import Str
+from kitsune.support.taps import Taps
+
+
+class _ModelTaps(ModelObserver):
+    """Announces model events (created, updated, deleted, restored) to ``Model.taps`` listeners such as Telescope."""
+
+    async def created(self, model: Any) -> None:
+        await Model.taps.emit("created", model)
+
+    async def updated(self, model: Any) -> None:
+        await Model.taps.emit("updated", model)
+
+    async def deleted(self, model: Any) -> None:
+        await Model.taps.emit("deleted", model)
+
+    async def restored(self, model: Any) -> None:
+        await Model.taps.emit("restored", model)
 
 
 class Model(PyloquentModel):
     """Extend this instead of ``pyloquent.Model`` to get implicit route model binding."""
 
     route_key_name: ClassVar[str | None] = None
+    taps: ClassVar[Taps] = Taps()
+
+    @classmethod
+    def boot(cls) -> None:
+        super().boot()
+        cls.observe(_ModelTaps())
 
     @classmethod
     def get_route_key_name(cls) -> str:

@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import inspect
 import os
+import time
 from typing import Any, Callable
 
 from pyloquent import ConnectionManager
+
+from kitsune.support.taps import Taps
 
 
 def build_connection_config(app: Any, name: str, cfg: dict[str, Any]) -> dict[str, Any]:
@@ -25,6 +28,8 @@ def build_connection_config(app: Any, name: str, cfg: dict[str, Any]) -> dict[st
 
 
 class DatabaseManager:
+    taps = Taps()          # (sql, bindings, milliseconds, connection name): every query, for recording tools such as Telescope and Pulse
+
     def __init__(self, app: Any) -> None:
         self.app = app
         self.manager = ConnectionManager()
@@ -41,11 +46,37 @@ class DatabaseManager:
         """
         if name is not None:
             await self.manager.connect(name)
+            self._instrument(name)
             return
         cfg = self.app.make("config").get("database", {})
         wanted = [cfg.get("default", "sqlite"), *cfg.get("preload", [])]
         for n in dict.fromkeys(wanted):
             await self.manager.connect(n)
+            self._instrument(n)
+
+    def _instrument(self, name: str) -> None:
+        """Wrap a connection's query methods once, so every query (models, the builder, raw SQL) is announced to ``DatabaseManager.taps``."""
+        connection = self.manager.connection(name)
+        if getattr(connection, "_kitsune_tapped", False):
+            return
+        connection._kitsune_tapped = True
+
+        def wrap(method_name: str) -> None:
+            original = getattr(connection, method_name)
+
+            async def timed(sql: Any, *args: Any, **kwargs: Any) -> Any:
+                started = time.perf_counter()
+                try:
+                    return await original(sql, *args, **kwargs)
+                finally:
+                    if DatabaseManager.taps:
+                        bindings = args[0] if args and isinstance(args[0], (list, tuple)) else kwargs.get("bindings")
+                        await DatabaseManager.taps.emit(str(sql), list(bindings or []), (time.perf_counter() - started) * 1000, name)
+
+            setattr(connection, method_name, timed)
+
+        for method_name in ("execute", "fetch_all", "fetch_one", "execute_many"):
+            wrap(method_name)
 
     async def disconnect(self) -> None:
         await self.manager.disconnect()

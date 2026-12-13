@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from kitsune.cashier.billable import Billable, CashierError, CustomerAlreadyCreated, IncompletePayment, InvalidCustomer, Payment, SubscriptionBuilder
-from kitsune.cashier.models import Subscription, SubscriptionItem, _from_timestamp
+from kitsune.cashier.models import Subscription, SubscriptionItem
 from kitsune.cashier.stripe import StripeClient, StripeError, WebhookSignatureError, verify_signature
 from kitsune.foundation.provider import ServiceProvider
 from kitsune.http.exceptions import HttpException
@@ -111,7 +111,7 @@ class WebhookController:
     async def handle_customer_subscription_deleted(self, cashier: CashierManager, data: dict[str, Any]) -> None:
         subscription = await Subscription.where("stripe_id", data["id"]).first()
         if subscription is not None:
-            subscription.stripe_status, subscription.ends_at = "canceled", _dt.datetime.now()
+            subscription.stripe_status, subscription.ends_at = "canceled", _dt.datetime.now().replace(microsecond=0)
             await subscription.save()
 
     async def handle_customer_updated(self, cashier: CashierManager, data: dict[str, Any]) -> None:

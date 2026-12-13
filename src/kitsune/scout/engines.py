@@ -57,7 +57,18 @@ class Engine:
     async def _models_for_ids(self, builder: Any, ids: list[Any], model: type) -> list[Any]:
         if not ids:
             return []
-        query = model.query.where_in(model.scout_key_name(), ids)  # type: ignore[attr-defined]
+        from kitsune.database.coerce import NotCoercible, coerce_for_model
+
+        key = model.scout_key_name()  # type: ignore[attr-defined]
+        typed = []
+        for i in ids:                                                       # engines hand ids back as strings; PostgreSQL will not compare them with an integer key
+            try:
+                typed.append(coerce_for_model(model, key, i))
+            except NotCoercible:
+                continue
+        if not typed:
+            return []
+        query = model.query.where_in(key, typed)  # type: ignore[attr-defined]
         if builder.callback is not None:
             query = await _maybe(builder.callback(query, builder, builder.query)) or query
         by_key = {str(m.get_key()): m for m in await query.get()}
@@ -111,6 +122,11 @@ class DatabaseEngine(NullEngine):
         hidden = set(getattr(model, "__hidden__", []) or [])
         return [name for name, field in model.model_fields.items() if name != key and name not in hidden and _is_text(field.annotation)]
 
+    def _like(self) -> str:
+        """PostgreSQL's LIKE is case-sensitive; SQLite and MySQL's are not. ILIKE makes the three agree."""
+        grammar = self.app.make("db").connection().grammar
+        return "ilike" if getattr(grammar, "supports_ilike", lambda: False)() else "like"
+
     def _query(self, builder: Any) -> Any:
         model = builder.model
         query = model.query
@@ -118,7 +134,7 @@ class DatabaseEngine(NullEngine):
             columns = self._columns(model)
             if not columns:
                 break
-            query = query.where(lambda q, term=term: _any_like(q, columns, term))
+            query = query.where(lambda q, term=term: _any_like(q, columns, term, self._like()))
         for field, value in builder.wheres.items():
             query = query.where(field, value)
         for field, values in builder.where_ins.items():
@@ -164,11 +180,11 @@ def _is_text(annotation: Any) -> bool:
     return bool(args) and str in args
 
 
-def _any_like(query: Any, columns: list[str], term: str) -> Any:
+def _any_like(query: Any, columns: list[str], term: str, operator: str = "like") -> Any:
     pattern = f"%{term}%"
-    query = query.where(columns[0], "like", pattern)
+    query = query.where(columns[0], operator, pattern)
     for column in columns[1:]:
-        query = query.or_where(column, "like", pattern)
+        query = query.or_where(column, operator, pattern)
     return query
 
 

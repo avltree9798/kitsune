@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json as _json
+from pathlib import Path
 from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator
 from urllib.parse import urlparse
@@ -491,13 +492,76 @@ class WebSocketConnection:
             await self._session.close()
 
 
+_MIGRATED: dict[tuple[Any, ...], tuple[tuple[str, ...], frozenset[str]]] = {}
+
+
+def _server_key(app: Any) -> tuple[Any, ...] | None:
+    """Identify a real database server (MySQL/PostgreSQL/file-backed SQLite). In-memory databases are per application, so they are always built fresh."""
+    config = app.make("config")
+    name = config.get("database.default")
+    cfg = config.get(f"database.connections.{name}", {}) or {}
+    database = str(cfg.get("database", ""))
+    if cfg.get("driver") == "sqlite" and database in ("", ":memory:"):
+        return None
+    return (cfg.get("driver"), cfg.get("host"), cfg.get("port"), database)
+
+
+async def truncate_all(app: Any) -> None:
+    """Empty every table (except ``migrations``) and restart identity columns: much faster than dropping and re-migrating on MySQL/PostgreSQL."""
+    from kitsune.console.commands.database import _quote
+
+    db, schema = app.make("db"), app.make("schema")
+    conn = db.connection()
+    dialect = conn.grammar.__class__.__name__
+    tables = [t for t in await schema.get_tables() if t != "migrations" and not t.startswith("sqlite_")]
+    q = "`" if dialect == "MySQLGrammar" else '"'
+    tables = [t for t in tables if await conn.fetch_one(f"SELECT 1 AS present FROM {q}{t}{q} LIMIT 1")]          # most tables are untouched by a test: leave them alone
+    if not tables:
+        return
+    if dialect == "MySQLGrammar":  # pragma: no cover - exercised by the MySQL job of the CI matrix
+        async with db.transaction() as pinned:
+            await pinned.execute("SET FOREIGN_KEY_CHECKS = 0")
+            try:
+                for t in tables:
+                    await pinned.execute(f"TRUNCATE TABLE {_quote(t, mysql=True)}")
+            finally:
+                await pinned.execute("SET FOREIGN_KEY_CHECKS = 1")
+    elif dialect == "SQLiteGrammar":
+        await conn.execute("PRAGMA foreign_keys = OFF")
+        try:
+            for t in tables:
+                await conn.execute(f"DELETE FROM {_quote(t)}")
+            if await conn.fetch_one("SELECT name FROM sqlite_master WHERE name = 'sqlite_sequence'"):  # pragma: no branch  # only exists once an autoincrement table has been used
+                await conn.execute("DELETE FROM sqlite_sequence")
+        finally:
+            await conn.execute("PRAGMA foreign_keys = ON")
+    else:  # pragma: no cover - exercised by the PostgreSQL job of the CI matrix
+        await conn.execute("TRUNCATE " + ", ".join(_quote(t) for t in tables) + " RESTART IDENTITY CASCADE")
+
+
 async def refresh_database(app: Any) -> None:
-    """Drop every table and re-run the migrations (``migrate:fresh``)."""
-    from kitsune.console.commands.database import drop_all_tables, make_runner
+    """Give the test a pristine, fully migrated database.
+
+    The first call per server drops everything and migrates (``migrate:fresh``). Later calls only truncate, as long as the schema is still what the migrations
+    produce (same migration files, every migration recorded, every table present); anything else falls back to the full rebuild.
+    """
+    from kitsune.console.commands.database import drop_all_tables, make_runner, merged_migration_path
 
     await app.ensure_started()
+    key = _server_key(app)
+    files = tuple(sorted(p.name for p in Path(merged_migration_path(app)).glob("*.py") if not p.name.startswith("_")))
+    known = _MIGRATED.get(key) if key is not None else None
+    if known is not None and known[0] == files:
+        status = await make_runner(app).status()
+        recorded = [m for m in status["migrations"] if m["ran"]]
+        tables = set(await app.make("schema").get_tables())
+        if len(recorded) == len(files) and len(status["migrations"]) == len(files) and known[1] <= tables:
+            await truncate_all(app)
+            return
     await drop_all_tables(app)
     await make_runner(app).run()
+    if key is not None:
+        _MIGRATED[key] = (files, frozenset(await app.make("schema").get_tables()))
 
 
 @asynccontextmanager

@@ -410,3 +410,11 @@ async def test_provider_keeps_the_applications_own_scout_settings(tmp_path):
     app.register("kitsune.scout.ScoutServiceProvider")
     config = app.make("config")
     assert (config.get("scout.driver"), config.get("scout.prefix"), config.get("scout.queue"), config.get("scout.soft_delete"), config.get("scout.chunk.searchable")) == ("meilisearch", "x_", True, True, 5)
+
+
+async def test_engines_that_return_ids_as_text_or_junk_still_map_to_models(app, client):
+    created = await Article.create({"title": "idmap", "body": "b"})
+    engine = DatabaseEngine(app)
+    builder = SearchBuilder(Article, "")
+    assert [a.id for a in await engine._models_for_ids(builder, [str(created.id), "not-a-number", created.id], Article)] == [created.id, created.id]
+    assert await engine._models_for_ids(builder, ["junk", "more-junk"], Article) == []

@@ -10,6 +10,7 @@ from markupsafe import Markup
 
 from kitsune.http.context import current_request
 from kitsune.http.response import HTMLResponse
+from kitsune.support.taps import Taps
 from kitsune.validation.message_bag import MessageBag
 
 EXTENSIONS = (".html", ".jinja", ".j2", ".txt")
@@ -40,6 +41,8 @@ class View:
 
 
 class ViewFactory:
+    taps = Taps()          # (view name, data): what recording tools such as Telescope listen to
+
     def __init__(self, app: Any) -> None:
         self.app = app
         self.shared: dict[str, Any] = {}
@@ -100,7 +103,10 @@ class ViewFactory:
             if fnmatch.fnmatchcase(name, pattern):
                 cb(view)
         context = {**self.shared, **self._request_data(), **view.data}
-        return self.env.get_template(template).render(**context)
+        output = self.env.get_template(template).render(**context)
+        if self.taps:
+            self.taps.emit_sync(name, view.data)
+        return output
 
     @staticmethod
     def _request_data() -> dict[str, Any]:

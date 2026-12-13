@@ -3,7 +3,7 @@ from __future__ import annotations
 import datetime as _dt
 from typing import Any
 
-from kitsune.cashier.models import Subscription, SubscriptionItem, _from_timestamp, _now
+from kitsune.cashier.models import Subscription, _from_timestamp, _now
 from kitsune.cashier.stripe import StripeClient, StripeError
 
 
