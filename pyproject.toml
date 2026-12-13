@@ -42,7 +42,8 @@ pgsql = ["asyncpg>=0.29"]
 redis = ["redis>=5"]
 sftp = ["asyncssh>=2.14"]
 dusk = ["playwright>=1.40"]
-dev = ["pytest>=8", "pytest-asyncio>=0.23", "pytest-cov>=5", "freezegun>=1.5", "faker>=18", "vermin>=1.6", "moto[server]>=5", "asyncssh>=2.14", "playwright>=1.40"]
+pint = ["ruff>=0.5"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "pytest-cov>=5", "freezegun>=1.5", "faker>=18", "vermin>=1.6", "moto[server]>=5", "asyncssh>=2.14", "playwright>=1.40", "ruff>=0.5", "pyyaml>=6"]
 
 [project.urls]
 Homepage = "https://github.com/avltree9798/kitsune"
@@ -69,6 +70,9 @@ testpaths = ["tests"]
 source = ["kitsune"]
 branch = true
 omit = ["*/kitsune/skeleton/*"]
+parallel = true
+patch = ["subprocess"]          # the server, worker and generated-app tests run kitsune in other processes
+sigterm = true                 # ... some of which are stopped with SIGTERM
 
 [tool.coverage.report]
 fail_under = 100

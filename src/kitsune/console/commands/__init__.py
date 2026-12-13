@@ -18,6 +18,10 @@ from kitsune.console.commands.extra import (
     DbShow, DbTable, EnvCommand, EventList, MakeChannel, MakeException, MakeJob, MakeMail, MakeNotification, MakeObserver, MakeRule,
     MakeScope, MakeView, StorageLink, VendorPublish, ViewCache, ViewClear,
 )
+from kitsune.envoy import commands as _envoy_commands
+from kitsune.octane import commands as _octane_commands
+from kitsune.console.commands.environments import HomesteadMake, SailInstall
+from kitsune.console.commands.tooling import Pint
 
 BUILTIN = [
     Down, Up, ListCommand, AboutCommand, InspireCommand, KeyGenerate, RouteList, ConfigShow, Serve, TestCommand, Tinker,
@@ -27,5 +31,5 @@ BUILTIN = [
     CacheClear, CacheTable, NotificationsTable, PasswordResetTable, QueueClear, QueueFailed, QueueFailedTable, QueueFlush, QueueForget,
     QueueListen, QueueRestart, QueueRetry, QueueSize, QueueTable, QueueWork, SessionTable, ScheduleList, ScheduleRun, ScheduleWork,
     DbShow, DbTable, EnvCommand, EventList, MakeChannel, MakeException, MakeJob, MakeMail, MakeNotification, MakeObserver, MakeRule,
-    MakeScope, MakeView, StorageLink, VendorPublish, ViewCache, ViewClear,
+    MakeScope, MakeView, StorageLink, VendorPublish, ViewCache, ViewClear, Pint, SailInstall, HomesteadMake, *_envoy_commands(), *_octane_commands(),
 ]
