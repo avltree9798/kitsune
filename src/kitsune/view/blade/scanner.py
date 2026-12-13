@@ -131,7 +131,7 @@ class Scanner:
                 self._emit(Token("echo", src[i + 2:end].strip(), line=line))
             elif src[i] == "@":
                 self._at()
-            elif self.components and src.startswith(("<x-", "</x-", "<x:"), i):
+            elif self.components and src.startswith(("<x-", "</x-", "<x:", "<livewire:"), i):
                 self._tag()
             else:
                 nxt = min((p for p in (src.find("{", i + 1), src.find("@", i + 1), src.find("<", i + 1)) if p >= 0), default=n)
@@ -201,12 +201,13 @@ class Scanner:
             self._advance(end + 1)
             self._emit(Token("tag", name, line=line, extra={"closing": True}))
             return
-        j = i + 3
+        livewire = src.startswith("<livewire:", i)
+        j = i + (10 if livewire else 3)
         match = re.compile(r"[A-Za-z0-9_.:\-]+").match(src, j)
         if match is None:
             self.text.append(self._advance(i + 1))
             return
-        name, j = match.group(0), match.end()
+        name, j = ("livewire:" if livewire else "") + match.group(0), match.end()
         attributes, j = self._attributes(j)
         self_closing = src.startswith("/>", j)
         if not self_closing and not src.startswith(">", j):

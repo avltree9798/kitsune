@@ -253,6 +253,11 @@ class BladeCompiler:
             self.close_tag(name)
             return
         attributes = token.extra["attributes"]
+        if name.startswith("livewire:"):
+            if not token.extra["self_closing"]:
+                raise self.error(f"<{name}> must be self-closing: <{name} />")
+            self.output(f"__rt.livewire({name[9:]!r}, {self.attribute_code(attributes)})")
+            return
         if name.startswith("slot:") or name == "slot":
             slot_name = name[5:] if name.startswith("slot:") else next((self._text(v) for k, v in attributes if k == "name"), None)
             if not slot_name:

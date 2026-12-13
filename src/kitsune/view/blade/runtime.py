@@ -388,6 +388,15 @@ class Runtime:
             return self.engine.render_nested(empty, dict(self.data), self) if self.view_exists(empty) else self.e(empty)
         return "".join(self.engine.render_nested(name, {**self.data, "key": key, variable: value}, self) for key, value in entries)
 
+    def livewire_scripts(self) -> Markup:
+        config = self.engine.app.make("config")
+        base = "/" + str(config.get("livewire.path", "livewire")).strip("/")
+        token = html.escape(str(self.helper("csrf_token")()), quote=True)
+        return Markup(f'<script src="{base}/livewire.js" data-uri="{base}/update" data-upload="{base}/upload-file" data-csrf="{token}" defer></script>')
+
+    def livewire(self, name: str, parameters: dict[str, Any] | None = None) -> Markup:
+        return Markup(self.engine.app.make("livewire").marker(name, dict(parameters or {})))
+
     # -- components -------------------------------------------------------------------------------------------------------------------------------------
     def slot(self, content: str, attributes: dict[str, Any] | None = None) -> "Slot":
         return Slot(content, attributes)

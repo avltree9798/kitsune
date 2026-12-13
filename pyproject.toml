@@ -58,7 +58,7 @@ shokunin = "kitsune.console.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-kitsune = ["py.typed", "skeleton/**/*", "skeleton/**/.*", "auth/views/*.html"]
+kitsune = ["py.typed", "skeleton/**/*", "skeleton/**/.*", "auth/views/*.html", "livewire/assets/*.js"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
