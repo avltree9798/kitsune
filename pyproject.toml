@@ -41,7 +41,8 @@ mysql = ["aiomysql>=0.2"]
 pgsql = ["asyncpg>=0.29"]
 redis = ["redis>=5"]
 sftp = ["asyncssh>=2.14"]
-dev = ["pytest>=8", "pytest-asyncio>=0.23", "pytest-cov>=5", "freezegun>=1.5", "faker>=18", "vermin>=1.6", "moto[server]>=5", "asyncssh>=2.14"]
+dusk = ["playwright>=1.40"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "pytest-cov>=5", "freezegun>=1.5", "faker>=18", "vermin>=1.6", "moto[server]>=5", "asyncssh>=2.14", "playwright>=1.40"]
 
 [project.urls]
 Homepage = "https://github.com/avltree9798/kitsune"
@@ -57,7 +58,7 @@ shokunin = "kitsune.console.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-kitsune = ["py.typed", "skeleton/**/*", "skeleton/**/.*"]
+kitsune = ["py.typed", "skeleton/**/*", "skeleton/**/.*", "auth/views/*.html"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

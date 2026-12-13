@@ -11,3 +11,13 @@ python shokunin test
 ```
 
 `python shokunin list` shows every command; `python shokunin make:controller PostController --resource --model=Post` scaffolds code.
+
+## Front-end assets (Vite)
+
+```bash
+npm install
+npm run dev      # a dev server with hot reload; the application finds it through public/hot
+npm run build    # production assets in public/build, found through its manifest
+```
+
+Layouts load them with `{{ vite(['resources/css/app.css', 'resources/js/app.js']) }}`. `vite.kitsune.js` is the small Vite plugin that makes this work; it is yours to edit.

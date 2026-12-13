@@ -68,6 +68,9 @@ jobs:
       - name: Install
         run: pip install -e ".[dev,redis,mysql,pgsql]"
 
+      - name: Install the browser the Dusk tests drive
+        run: python -m playwright install --with-deps chromium
+
       - name: Lint (unused imports and names)
         run: pip install pyflakes && find src/kitsune -name '*.py' -not -path '*/skeleton/*' | xargs python -m pyflakes
 

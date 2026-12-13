@@ -119,6 +119,8 @@ class ViewFactory:
 
     # -- template globals -------------------------------------------------------------------------------
     def _install_globals(self) -> None:
+        from kitsune.vite import ViteProxy
+
         app = self.app
 
         def route(name: str, params: dict[str, Any] | None = None, **kw: Any) -> str:
@@ -148,6 +150,8 @@ class ViewFactory:
         self.env.globals.update(
             route=route, url=lambda p="": app.make("url").to(p), asset=lambda p: app.make("url").asset(p),
             csrf_token=csrf_token, csrf_field=csrf_field, method_field=method_field, old=old,
+            vite=ViteProxy(app), vite_asset=lambda p, b=None: app.make("vite").asset(p, b), vite_react_refresh=lambda: app.make("vite").react_refresh(),
+            vite_content=lambda p, b=None: app.make("vite").content(p, b),
             config=lambda k=None, d=None: app.make("config").get(k, d), auth_user=auth_user,
             session=lambda k=None, d=None: (current_request().session.get(k, d) if current_request() and current_request().has_session() else d),
             __=lambda k, r=None, l=None: app.make("translator").get(k, r, l), trans=lambda k, r=None, l=None: app.make("translator").get(k, r, l),

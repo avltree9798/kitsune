@@ -34,6 +34,7 @@ CORE_PROVIDERS = [
     "kitsune.broadcasting.BroadcastServiceProvider",
     "kitsune.localisation.LocalisationServiceProvider",
     "kitsune.auth.AuthServiceProvider",
+    "kitsune.vite.ViteServiceProvider",
     "kitsune.view.ViewServiceProvider",
     "kitsune.console.ConsoleServiceProvider",
 ]
