@@ -476,6 +476,12 @@ def test_the_system_reader_falls_back_between_platforms():
 
     assert Flat().cpu() == 50 and Flat().memory()[1] == 16000                                           # no change in /proc/stat: the load average decides; macOS memory from vm_stat
 
+    class NoProc(Flat):
+        def read_file(self, path):
+            return None                                                                                 # no /proc at all (macOS): the load average decides
+
+    assert NoProc().cpu() == 50
+
     class Bare(Flat):
         def run(self, *command):
             return None
