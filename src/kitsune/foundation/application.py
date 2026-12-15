@@ -91,6 +91,14 @@ class Application(Container):
         return self.base_path("database", *p)
 
     def storage_path(self, *p: str) -> str:
+        """``storage/``, or Hoshiko's persistent per-application directory when running under Hoshiko.
+
+        A Hoshiko deployment's source is an immutable copy that a new version replaces, so logs, sessions, caches
+        and uploads live in the directory Hoshiko provides (``HOSHIKO_STORAGE_DIR``) and survive upgrades.
+        """
+        hoshiko = os.environ.get("HOSHIKO_STORAGE_DIR")
+        if hoshiko:
+            return str(Path(hoshiko).joinpath(*p))
         return self.base_path("storage", *p)
 
     def resource_path(self, *p: str) -> str:
@@ -106,6 +114,9 @@ class Application(Container):
         """Resolve a possibly-relative path from config against the base path."""
         if path is None or path == ":memory:" or os.path.isabs(path):
             return path
+        parts = Path(path).parts
+        if parts and parts[0] == "storage":
+            return self.storage_path(*parts[1:])
         return self.base_path(path)
 
     # -- environment ------------------------------------------------------------------------

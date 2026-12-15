@@ -37,8 +37,57 @@ def _copy_tree(source, target: Path, replacements: dict[str, str]) -> int:
     return count
 
 
-def create_project(name: str, parent: Path | None = None) -> Path:
-    """Create ``<parent>/<name>``. Raises ``ValueError`` for an unsafe name or a non-empty target."""
+_WORKER_TOML = """\
+# Hoshiko: run this application with `hoshiko dev` and deploy it with `hoshiko deploy`.
+name = "{slug}"
+entrypoint = "bootstrap.app:app"
+interface = "asgi"
+python = "3.13"
+
+[databases.DB]
+database_id = "{slug}-db"
+migrations = "database/hoshiko"
+
+# Durable Objects (one SQLite database per object, one request at a time):
+# [durable_objects.COUNTERS]
+# class = "app.objects.counter:Counter"
+# namespace_id = "counters-v1"
+"""
+
+_LOCK = """\
+# Hash-locked dependencies for `hoshiko deploy`. Generate it from requirements.txt, for example:
+#   uv pip compile requirements.txt --universal --generate-hashes -o requirements.lock
+# (`hoshiko dev` runs with the current interpreter and does not need it.)
+"""
+
+
+def _hoshiko_slug(name: str) -> str:
+    slug = re.sub(r"[^a-z0-9-]+", "-", name.lower()).strip("-")
+    return (slug or "app")[:50]
+
+
+def add_hoshiko(target: Path) -> None:
+    """Make a Kitsune application a Hoshiko project: worker.toml, a lock file, the hoshiko connection and SQL migrations."""
+    target = Path(target)
+    (target / "worker.toml").write_text(_WORKER_TOML.format(slug=_hoshiko_slug(target.name)))
+    lock = target / "requirements.lock"
+    if not lock.exists():
+        lock.write_text(_LOCK)
+    env = target / ".env"
+    if env.exists():
+        text = env.read_text()
+        text = re.sub(r"^DB_CONNECTION=.*$", "DB_CONNECTION=hoshiko", text, count=1, flags=re.M)
+        env.write_text(text)
+    from pyloquent.hoshiko import compile_migrations
+
+    compile_migrations(target / "database" / "migrations", target / "database" / "hoshiko")
+
+
+def create_project(name: str, parent: Path | None = None, hoshiko: bool = False) -> Path:
+    """Create ``<parent>/<name>``. Raises ``ValueError`` for an unsafe name or a non-empty target.
+
+    With ``hoshiko=True`` the application is set up to run on Hoshiko (see :func:`add_hoshiko`).
+    """
     if not _NAME.match(name):
         raise ValueError(f'Invalid project name "{name}". Start with a letter; use letters, digits, "-" and "_".')
     target = ((parent or Path.cwd()) / name).resolve()
@@ -57,6 +106,8 @@ def create_project(name: str, parent: Path | None = None) -> Path:
         (target / d).mkdir(parents=True, exist_ok=True)
     shokunin = target / "shokunin"
     shokunin.chmod(shokunin.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    if hoshiko:
+        add_hoshiko(target)
     return target
 
 
@@ -67,16 +118,22 @@ def main(argv: list[str] | None = None) -> int:
 
         print(f"Kitsune installer {__version__}")
         return 0
+    hoshiko = "--hoshiko" in argv
+    argv = [a for a in argv if a != "--hoshiko"]
     if len(argv) != 2 or argv[0] != "new":
-        print("Usage: kitsune new <name>", file=sys.stderr)
+        print("Usage: kitsune new <name> [--hoshiko]", file=sys.stderr)
         return 1
     try:
-        target = create_project(argv[1])
+        target = create_project(argv[1], hoshiko=hoshiko)
     except ValueError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
-    print(f"\n  Application [{target.name}] created. 🦊\n\n  cd {target.name}\n  pip install -r requirements.txt\n"
-          f"  python shokunin migrate --seed\n  python shokunin serve\n")
+    if hoshiko:
+        print(f"\n  Application [{target.name}] created for Hoshiko. 🦊\n\n  cd {target.name}\n  pip install -r requirements.txt\n"
+              f"  hoshiko dev\n")
+    else:
+        print(f"\n  Application [{target.name}] created. 🦊\n\n  cd {target.name}\n  pip install -r requirements.txt\n"
+              f"  python shokunin migrate --seed\n  python shokunin serve\n")
     return 0
 
 

@@ -1,7 +1,7 @@
 from kitsune.console.commands.core import (
     AboutCommand, ConfigShow, Down, Up, InspireCommand, KeyGenerate, ListCommand, RouteList, Serve, TestCommand, Tinker,
 )
-from kitsune.console.commands.database import DbSeed, Migrate, MigrateFresh, MigrateRefresh, MigrateReset, MigrateRollback, MigrateStatus
+from kitsune.console.commands.database import DbSeed, HoshikoMigrations, Migrate, MigrateFresh, MigrateRefresh, MigrateReset, MigrateRollback, MigrateStatus
 from kitsune.console.commands.make import (
     MakeCommand, MakeController, MakeEvent, MakeFactory, MakeListener, MakeMiddleware, MakeMigration, MakeModel,
     MakePolicy, MakeProvider, MakeRequest, MakeResource, MakeSeeder, MakeTest, MigrateDiff,
@@ -25,7 +25,7 @@ from kitsune.console.commands.tooling import Pint
 
 BUILTIN = [
     Down, Up, ListCommand, AboutCommand, InspireCommand, KeyGenerate, RouteList, ConfigShow, Serve, TestCommand, Tinker,
-    Migrate, MigrateStatus, MigrateRollback, MigrateReset, MigrateFresh, MigrateRefresh, DbSeed,
+    Migrate, MigrateStatus, MigrateRollback, MigrateReset, MigrateFresh, MigrateRefresh, DbSeed, HoshikoMigrations,
     MakeModel, MakeController, MakeRequest, MakeMiddleware, MakeProvider, MakeSeeder, MakeFactory, MakeCommand,
     MakePolicy, MakeResource, MakeEvent, MakeListener, MakeTest, MakeMigration, MigrateDiff,
     CacheClear, CacheTable, NotificationsTable, PasswordResetTable, QueueClear, QueueFailed, QueueFailedTable, QueueFlush, QueueForget,

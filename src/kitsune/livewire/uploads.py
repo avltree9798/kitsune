@@ -61,7 +61,7 @@ class Uploads:
 
     @property
     def directory(self) -> Path:
-        path = Path(self.app.base_path("storage", "app", "livewire-tmp"))
+        path = Path(self.app.storage_path("app", "livewire-tmp"))
         path.mkdir(parents=True, exist_ok=True)
         TemporaryUploadedFile.base_directory = path
         return path

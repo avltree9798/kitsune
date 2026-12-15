@@ -48,11 +48,43 @@ async def run_seeder(app: Any, cls_path: str | None = None, out: Any = None) -> 
     return target
 
 
+def uses_hoshiko(app: Any, connection: str | None = None) -> bool:
+    """Whether ``connection`` (default: the default connection) is a Hoshiko shared database."""
+    cfg = app.make("config").get("database", {})
+    name = connection or cfg.get("default", "sqlite")
+    return (cfg.get("connections", {}).get(name) or {}).get("driver") == "hoshiko"
+
+
+class HoshikoMigrations(Command):
+    signature = "hoshiko:migrations {--output= : Output directory (default: database.hoshiko_migrations)}"
+    description = "Compile the migrations into Hoshiko's SQL migration files"
+
+    async def handle(self) -> int:
+        from pathlib import Path
+
+        from pyloquent.hoshiko import _compile
+
+        config = self.app.make("config")
+        output = self.app.base_path(self.option("output") or config.get("database.hoshiko_migrations", "database/hoshiko"))
+        written = await _compile(Path(merged_migration_path(self.app)), Path(output))
+        for path in written:
+            self.line(f"  {path.name} " + self.out.styled("COMPILED", "32"))
+        if not written:
+            self.info("Nothing to compile: the Hoshiko migrations are up to date.")
+        else:
+            self.info("Hoshiko applies them when the deployment activates (`hoshiko dev` or `hoshiko deploy`).")
+        return 0
+
+
 class Migrate(Command):
     signature = "migrate {--seed : Run the database seeders after migrating} {--database= : The connection to use}"
     description = "Run the database migrations"
 
     async def handle(self) -> int:
+        if uses_hoshiko(self.app, self.option("database")):
+            self.error("This connection is a Hoshiko shared database: Hoshiko applies migrations when it activates a "
+                       "deployment. Run `python shokunin hoshiko:migrations`, then `hoshiko dev` or `hoshiko deploy`.")
+            return 1
         ran = await make_runner(self.app, self.option("database")).run()
         if not ran:
             self.info("Nothing to migrate.")
