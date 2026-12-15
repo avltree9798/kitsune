@@ -254,6 +254,26 @@ class LimitedReceive:
         return message
 
 
+def _export_hoshiko_env() -> None:
+    """Under Hoshiko, expose the app's text ``vars`` and secrets to ``env()`` as environment variables.
+
+    Hoshiko hands vars and secrets (``hoshiko secret put APP_KEY``, ``.dev.vars``) to the application on its
+    ``env`` object, while Kitsune's config reads ``os.environ``. Real environment variables still win, and
+    these win over ``.env`` the same way real ones do.
+    """
+    if not os.environ.get("HOSHIKO_STORAGE_DIR"):
+        return
+    try:
+        from hoshiko import get_env
+
+        env = get_env()
+    except (ImportError, RuntimeError):
+        return
+    for name, val in vars(env).items():
+        if isinstance(val, str):
+            os.environ.setdefault(name, val)
+
+
 class ApplicationBuilder:
     """Laravel 11's fluent bootstrapping: ``Application.configure(...).with_routing(...).create()``."""
 
@@ -295,6 +315,7 @@ class ApplicationBuilder:
     def create(self) -> Application:
         app = self.app
         base = Path(app.base_path())
+        _export_hoshiko_env()
         load_dotenv(base / ".env")
         env_name = os.environ.get("APP_ENV")
         if env_name and (base / f".env.{env_name}").is_file():

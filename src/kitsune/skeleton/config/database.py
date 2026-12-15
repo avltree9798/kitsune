@@ -4,7 +4,7 @@ config = {
     "default": env("DB_CONNECTION", "sqlite"),
     "connections": {
         "sqlite": {"driver": "sqlite", "database": env("DB_DATABASE", "database/database.sqlite")},
-        # A Hoshiko shared database: the [databases.DB] binding in worker.toml (`hoshiko dev` / `hoshiko deploy`).
+        # A Hoshiko shared database: the [databases.DB] binding in hoshi.toml (`hoshiko dev` / `hoshiko deploy`).
         "hoshiko": {"driver": "hoshiko", "binding": env("DB_BINDING", "DB")},
         "mysql": {
             "driver": "mysql",

@@ -33,7 +33,7 @@ def run(project, *args):
 
 
 def test_scaffold_writes_a_hoshiko_project(project):
-    lines = [line.strip() for line in (project / "worker.toml").read_text().splitlines()
+    lines = [line.strip() for line in (project / "hoshi.toml").read_text().splitlines()
              if line.strip() and not line.startswith("#")]  # no tomllib on Python 3.10
     for expected in ('name = "shop"', 'entrypoint = "bootstrap.app:app"', 'interface = "asgi"', "[databases.DB]",
                      'database_id = "shop-db"', 'migrations = "database/hoshiko"'):
@@ -58,7 +58,7 @@ def test_hoshiko_migrations_command_is_stable_and_migrate_points_at_it(project):
 def test_cli_flag(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     assert main(["new", "flagged", "--hoshiko"]) == 0
-    assert (tmp_path / "flagged" / "worker.toml").exists()
+    assert (tmp_path / "flagged" / "hoshi.toml").exists()
 
 
 def test_storage_follows_hoshiko_storage_dir(tmp_path, monkeypatch):
@@ -80,7 +80,7 @@ def test_hoshiko_scaffold_requires_pyloquent_support(tmp_path, monkeypatch):
 
 def test_scaffold_and_commands_in_process(tmp_path):
     path = create_project("store", tmp_path, hoshiko=True)
-    assert 'database_id = "store-db"' in (path / "worker.toml").read_text()
+    assert 'database_id = "store-db"' in (path / "hoshi.toml").read_text()
     assert "DB_CONNECTION=hoshiko" in (path / ".env").read_text()
     assert any((path / "database" / "hoshiko").glob("0001_*.sql"))
 
@@ -102,3 +102,48 @@ def test_scaffold_and_commands_in_process(tmp_path):
         assert code == 0 and "COMPILED" in text and "create_notes_table" in text
 
     asyncio.run(go())
+
+
+def test_hoshiko_vars_and_secrets_reach_env(tmp_path, monkeypatch):
+    import types
+
+    from kitsune.support.helpers import env
+
+    class Env:
+        pass
+
+    hoshiko_env = Env()
+    hoshiko_env.APP_KEY = "base64:from-a-hoshiko-secret"
+    hoshiko_env.APP_NAME = "Shelf"
+    hoshiko_env.DB = object()            # bindings that are not text stay off os.environ
+    fake = types.ModuleType("hoshiko")
+    fake.get_env = lambda: hoshiko_env
+    monkeypatch.setitem(sys.modules, "hoshiko", fake)
+    for name in ("APP_KEY", "APP_NAME", "DB"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("APP_NAME", "From the real environment")
+
+    monkeypatch.delenv("HOSHIKO_STORAGE_DIR", raising=False)
+    Application.configure(tmp_path / "plain").with_config({"session.driver": "array"}).create()
+    assert env("APP_KEY") is None                      # not under Hoshiko: nothing exported
+
+    monkeypatch.setenv("HOSHIKO_STORAGE_DIR", str(tmp_path / "persistent"))
+    Application.configure(tmp_path / "app").with_config({"session.driver": "array"}).create()
+    assert env("APP_KEY") == "base64:from-a-hoshiko-secret"
+    assert env("APP_NAME") == "From the real environment"
+    assert "DB" not in os.environ
+
+
+def test_hoshiko_env_unavailable_is_ignored(tmp_path, monkeypatch):
+    import types
+
+    def outside_a_worker():
+        raise RuntimeError("only inside a Hoshiko worker")
+
+    fake = types.ModuleType("hoshiko")
+    fake.get_env = outside_a_worker
+    monkeypatch.setitem(sys.modules, "hoshiko", fake)
+    monkeypatch.setenv("HOSHIKO_STORAGE_DIR", str(tmp_path / "persistent"))
+    Application.configure(tmp_path / "app").with_config({"session.driver": "array"}).create()
+    monkeypatch.setitem(sys.modules, "hoshiko", None)  # not installed: ImportError
+    Application.configure(tmp_path / "app").with_config({"session.driver": "array"}).create()
