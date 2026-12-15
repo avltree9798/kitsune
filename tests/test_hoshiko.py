@@ -2,7 +2,6 @@
 import os
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
 
 import pytest
@@ -24,10 +23,11 @@ def run(project, *args):
 
 
 def test_scaffold_writes_a_hoshiko_project(project):
-    manifest = tomllib.loads((project / "worker.toml").read_text())
-    assert manifest["name"] == "shop"
-    assert manifest["entrypoint"] == "bootstrap.app:app" and manifest["interface"] == "asgi"
-    assert manifest["databases"]["DB"] == {"database_id": "shop-db", "migrations": "database/hoshiko"}
+    lines = [line.strip() for line in (project / "worker.toml").read_text().splitlines()
+             if line.strip() and not line.startswith("#")]  # no tomllib on Python 3.10
+    for expected in ('name = "shop"', 'entrypoint = "bootstrap.app:app"', 'interface = "asgi"', "[databases.DB]",
+                     'database_id = "shop-db"', 'migrations = "database/hoshiko"'):
+        assert expected in lines, expected
     assert (project / "requirements.lock").exists()
     assert "DB_CONNECTION=hoshiko" in (project / ".env").read_text()
     compiled = sorted(p.name for p in (project / "database" / "hoshiko").glob("*.sql"))
