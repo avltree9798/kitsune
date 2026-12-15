@@ -25,7 +25,7 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "pyloquent>=0.6.0",
+    "pyloquent>=0.7.0",
     "starlette>=0.40",           # BSD-3-Clause: HTTP primitives (as Laravel builds on Symfony HttpFoundation)
     "jinja2>=3.1",               # BSD-3-Clause: template engine
     "uvicorn>=0.30",             # BSD-3-Clause: ASGI server

@@ -5,6 +5,7 @@
 - **Hoshiko:** Kitsune is Hoshiko's default framework. `kitsune new NAME --hoshiko` writes a `worker.toml`, uses the `hoshiko` database
   connection and compiles the skeleton migrations; `shokunin hoshiko:migrations` compiles migrations to Hoshiko SQL; `storage_path()` follows
   `HOSHIKO_STORAGE_DIR` so logs, sessions, caches and uploads outlive a deployment; `shokunin migrate` refuses the `hoshiko` connection.
+- Requires Pyloquent 0.7.0 or later (its Hoshiko drivers).
 
 ## 0.2.0
 
