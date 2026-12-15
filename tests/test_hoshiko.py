@@ -1,4 +1,5 @@
 """Running on Hoshiko: the `--hoshiko` scaffold, compiled migrations, the migrate guard and storage mapping."""
+import importlib.util
 import os
 import subprocess
 import sys
@@ -8,6 +9,11 @@ import pytest
 
 from kitsune.console.installer import create_project, main
 from kitsune.foundation import Application
+
+# The scaffold compiles migrations with Pyloquent's Hoshiko support, which is newer than the pinned Pyloquent release.
+needs_pyloquent_hoshiko = pytest.mark.skipif(
+    importlib.util.find_spec("pyloquent.hoshiko") is None, reason="this Pyloquent has no Hoshiko support"
+)
 
 
 @pytest.fixture(scope="module")
@@ -22,6 +28,7 @@ def run(project, *args):
                           timeout=120)
 
 
+@needs_pyloquent_hoshiko
 def test_scaffold_writes_a_hoshiko_project(project):
     lines = [line.strip() for line in (project / "worker.toml").read_text().splitlines()
              if line.strip() and not line.startswith("#")]  # no tomllib on Python 3.10
@@ -35,6 +42,7 @@ def test_scaffold_writes_a_hoshiko_project(project):
     assert 'CREATE TABLE "users"' in (project / "database" / "hoshiko" / compiled[0]).read_text()
 
 
+@needs_pyloquent_hoshiko
 def test_hoshiko_migrations_command_is_stable_and_migrate_points_at_it(project):
     before = {p.name: p.read_text() for p in (project / "database" / "hoshiko").glob("*.sql")}
     out = run(project, "hoshiko:migrations")
@@ -45,6 +53,7 @@ def test_hoshiko_migrations_command_is_stable_and_migrate_points_at_it(project):
     assert "hoshiko:migrations" in out.stdout + out.stderr
 
 
+@needs_pyloquent_hoshiko
 def test_cli_flag(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     assert main(["new", "flagged", "--hoshiko"]) == 0
@@ -58,3 +67,11 @@ def test_storage_follows_hoshiko_storage_dir(tmp_path, monkeypatch):
     assert app.storage_path("logs", "kitsune.log") == str(tmp_path / "persistent" / "logs" / "kitsune.log")
     assert app.resolve_path("storage/framework/cache") == str(tmp_path / "persistent" / "framework" / "cache")
     assert app.resolve_path("database/database.sqlite") == str(Path(tmp_path / "app" / "database" / "database.sqlite"))
+
+
+def test_hoshiko_scaffold_requires_pyloquent_support(tmp_path, monkeypatch):
+    real = importlib.util.find_spec
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name, *a: None if name == "pyloquent.hoshiko" else real(name, *a))
+    with pytest.raises(ValueError, match="Hoshiko support"):
+        create_project("old", tmp_path, hoshiko=True)
+    assert not (tmp_path / "old").exists()

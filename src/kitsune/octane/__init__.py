@@ -209,7 +209,7 @@ class Octane:
             declared = (self.app.make("config").get("octane.tables", {}) or {}).get(name)
             if declared is None:
                 raise OctaneError(f"The table [{name}] is not declared in octane.tables.")
-            path = Path(self.app.storage_path("framework", "octane", f"{name}.table"))
+            path = Path(self.app.base_path("storage", "framework", "octane", f"{name}.table"))
             self.tables[name] = Table(path, int(declared.get("rows", 1000)), declared["columns"], declared.get("row_bytes"))
         return self.tables[name]
 
@@ -263,7 +263,7 @@ class FlushAfterRequest:
 
 # -- server management -----------------------------------------------------------------------------------------------------------------------------------
 def state_file(app: Any) -> Path:
-    return Path(app.storage_path("logs", "octane-server-state.json"))
+    return Path(app.base_path("storage", "logs", "octane-server-state.json"))
 
 
 def read_state(app: Any) -> dict[str, Any] | None:

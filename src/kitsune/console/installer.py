@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import importlib.util
 import re
 import secrets
 import stat
@@ -93,6 +94,8 @@ def create_project(name: str, parent: Path | None = None, hoshiko: bool = False)
     target = ((parent or Path.cwd()) / name).resolve()
     if target.exists() and any(target.iterdir()):
         raise ValueError(f"Directory [{target}] already exists and is not empty.")
+    if hoshiko and importlib.util.find_spec("pyloquent.hoshiko") is None:
+        raise ValueError("--hoshiko needs a Pyloquent release with Hoshiko support (pyloquent.hoshiko); upgrade pyloquent.")
 
     display = Str.headline(name.replace("-", "_"))
     _copy_tree(resources.files("kitsune") / "skeleton", target, {"__APP_NAME__": display})
