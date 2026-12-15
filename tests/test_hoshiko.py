@@ -1,12 +1,18 @@
 """Running on Hoshiko: the `--hoshiko` scaffold, compiled migrations, the migrate guard and storage mapping."""
+import asyncio
+import importlib
+import importlib.machinery
 import importlib.util
+import io
 import os
 import subprocess
 import sys
+import types
 from pathlib import Path
 
 import pytest
 
+from kitsune.console.command import Output
 from kitsune.console.installer import create_project, main
 from kitsune.foundation import Application
 
@@ -14,6 +20,40 @@ from kitsune.foundation import Application
 needs_pyloquent_hoshiko = pytest.mark.skipif(
     importlib.util.find_spec("pyloquent.hoshiko") is None, reason="this Pyloquent has no Hoshiko support"
 )
+
+
+@pytest.fixture
+def compiler(monkeypatch):
+    """Pyloquent's Hoshiko compiler, or a stand-in when the installed Pyloquent predates it.
+
+    The stand-in writes one SQL file per migration the first time and nothing after that, which is all the
+    installer and the command rely on; the real compiler is exercised end to end by Hoshiko's own CI.
+    """
+    if importlib.util.find_spec("pyloquent.hoshiko") is not None:
+        return sys.modules.get("pyloquent.hoshiko") or importlib.import_module("pyloquent.hoshiko")
+
+    async def _compile(source, output):
+        output.mkdir(parents=True, exist_ok=True)
+        written = []
+        for number, migration in enumerate(sorted(Path(source).glob("*.py")), 1):
+            path = output / f"{number:04d}_{migration.stem}.sql"
+            if not path.exists():
+                path.write_text(f"-- {migration.name}\n")
+                written.append(path)
+        return written
+
+    fake = types.ModuleType("pyloquent.hoshiko")
+    fake.__spec__ = importlib.machinery.ModuleSpec("pyloquent.hoshiko", None)
+    fake._compile = _compile
+    fake.compile_migrations = lambda source, output: asyncio.run(_compile(Path(source), Path(output)))
+    monkeypatch.setitem(sys.modules, "pyloquent.hoshiko", fake)
+    return fake
+
+
+async def shok(app, *argv):
+    out = Output(io.StringIO(), colour=False)
+    code = await app.make("console").run(list(argv), out)
+    return code, out.stream.getvalue()
 
 
 @pytest.fixture(scope="module")
@@ -53,8 +93,7 @@ def test_hoshiko_migrations_command_is_stable_and_migrate_points_at_it(project):
     assert "hoshiko:migrations" in out.stdout + out.stderr
 
 
-@needs_pyloquent_hoshiko
-def test_cli_flag(tmp_path, monkeypatch):
+def test_cli_flag(tmp_path, monkeypatch, compiler):
     monkeypatch.chdir(tmp_path)
     assert main(["new", "flagged", "--hoshiko"]) == 0
     assert (tmp_path / "flagged" / "worker.toml").exists()
@@ -75,3 +114,29 @@ def test_hoshiko_scaffold_requires_pyloquent_support(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="Hoshiko support"):
         create_project("old", tmp_path, hoshiko=True)
     assert not (tmp_path / "old").exists()
+
+
+def test_scaffold_and_commands_in_process(tmp_path, compiler):
+    path = create_project("store", tmp_path, hoshiko=True)
+    assert 'database_id = "store-db"' in (path / "worker.toml").read_text()
+    assert "DB_CONNECTION=hoshiko" in (path / ".env").read_text()
+    assert any((path / "database" / "hoshiko").glob("0001_*.sql"))
+
+    # The commands, on an app whose default connection is SQLite (no Hoshiko process here).
+    app = Application.configure(path).with_config({
+        "session.driver": "array", "app.env": "testing", "database.default": "sqlite",
+    }).create()
+
+    async def go():
+        code, text = await shok(app, "migrate", "--database=hoshiko")
+        assert code == 1 and "hoshiko:migrations" in text
+        code, text = await shok(app, "hoshiko:migrations")
+        assert code == 0 and "up to date" in text
+        (path / "database" / "migrations" / "2030_01_01_000000_create_notes_table.py").write_text(
+            (path / "database" / "migrations" / "2024_01_01_000000_create_users_table.py").read_text()
+            .replace('"users"', '"notes"')
+        )
+        code, text = await shok(app, "hoshiko:migrations", "--output=database/hoshiko")
+        assert code == 0 and "COMPILED" in text and "create_notes_table" in text
+
+    asyncio.run(go())

@@ -71,14 +71,9 @@ def add_hoshiko(target: Path) -> None:
     """Make a Kitsune application a Hoshiko project: worker.toml, a lock file, the hoshiko connection and SQL migrations."""
     target = Path(target)
     (target / "worker.toml").write_text(_WORKER_TOML.format(slug=_hoshiko_slug(target.name)))
-    lock = target / "requirements.lock"
-    if not lock.exists():
-        lock.write_text(_LOCK)
+    (target / "requirements.lock").write_text(_LOCK)
     env = target / ".env"
-    if env.exists():
-        text = env.read_text()
-        text = re.sub(r"^DB_CONNECTION=.*$", "DB_CONNECTION=hoshiko", text, count=1, flags=re.M)
-        env.write_text(text)
+    env.write_text(re.sub(r"^DB_CONNECTION=.*$", "DB_CONNECTION=hoshiko", env.read_text(), count=1, flags=re.M))
     from pyloquent.hoshiko import compile_migrations
 
     compile_migrations(target / "database" / "migrations", target / "database" / "hoshiko")
