@@ -4,6 +4,8 @@ config = {
     "default": env("DB_CONNECTION", "sqlite"),
     "connections": {
         "sqlite": {"driver": "sqlite", "database": env("DB_DATABASE", "database/database.sqlite")},
+        # A Hoshiko shared database: the [databases.DB] binding in worker.toml (`hoshiko dev` / `hoshiko deploy`).
+        "hoshiko": {"driver": "hoshiko", "binding": env("DB_BINDING", "DB")},
         "mysql": {
             "driver": "mysql",
             "host": env("DB_HOST", "127.0.0.1"),
@@ -22,4 +24,6 @@ config = {
         },
     },
     "migrations": "database/migrations",
+    # Hoshiko applies these SQL files on activation; `python shokunin hoshiko:migrations` writes them.
+    "hoshiko_migrations": "database/hoshiko",
 }

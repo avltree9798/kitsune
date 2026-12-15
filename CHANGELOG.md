@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Hoshiko:** Kitsune is Hoshiko's default framework. `kitsune new NAME --hoshiko` writes a `worker.toml`, uses the `hoshiko` database
+  connection and compiles the skeleton migrations; `shokunin hoshiko:migrations` compiles migrations to Hoshiko SQL; `storage_path()` follows
+  `HOSHIKO_STORAGE_DIR` so logs, sessions, caches and uploads outlive a deployment; `shokunin migrate` refuses the `hoshiko` connection.
+
 ## 0.2.0
 
 The Laravel ecosystem, built in. Drivers, packages and tools that used to be "not covered" now ship with the framework (optional pieces are extras, never SDKs).
