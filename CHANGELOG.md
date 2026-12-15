@@ -7,6 +7,7 @@ Kitsune on [Hoshiko](https://github.com/avltree9798/hoshiko): native Python apps
 - **Hoshiko:** Kitsune is Hoshiko's default framework. `kitsune new NAME --hoshiko` (and `hoshiko new NAME`) writes a `hoshi.toml`, uses the `hoshiko` database
   connection and compiles the skeleton migrations; `shokunin hoshiko:migrations` compiles migrations to Hoshiko SQL; `storage_path()` follows
   `HOSHIKO_STORAGE_DIR` so logs, sessions, caches and uploads outlive a deployment; `shokunin migrate` refuses the `hoshiko` connection.
+  Hoshiko `[vars]` and secrets (for example `APP_KEY`) are visible to `env()`.
 - Requires Pyloquent 0.7.0 or later (its Hoshiko drivers).
 
 ## 0.2.0

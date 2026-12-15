@@ -102,3 +102,48 @@ def test_scaffold_and_commands_in_process(tmp_path):
         assert code == 0 and "COMPILED" in text and "create_notes_table" in text
 
     asyncio.run(go())
+
+
+def test_hoshiko_vars_and_secrets_reach_env(tmp_path, monkeypatch):
+    import types
+
+    from kitsune.support.helpers import env
+
+    class Env:
+        pass
+
+    hoshiko_env = Env()
+    hoshiko_env.APP_KEY = "base64:from-a-hoshiko-secret"
+    hoshiko_env.APP_NAME = "Shelf"
+    hoshiko_env.DB = object()            # bindings that are not text stay off os.environ
+    fake = types.ModuleType("hoshiko")
+    fake.get_env = lambda: hoshiko_env
+    monkeypatch.setitem(sys.modules, "hoshiko", fake)
+    for name in ("APP_KEY", "APP_NAME", "DB"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("APP_NAME", "From the real environment")
+
+    monkeypatch.delenv("HOSHIKO_STORAGE_DIR", raising=False)
+    Application.configure(tmp_path / "plain").with_config({"session.driver": "array"}).create()
+    assert env("APP_KEY") is None                      # not under Hoshiko: nothing exported
+
+    monkeypatch.setenv("HOSHIKO_STORAGE_DIR", str(tmp_path / "persistent"))
+    Application.configure(tmp_path / "app").with_config({"session.driver": "array"}).create()
+    assert env("APP_KEY") == "base64:from-a-hoshiko-secret"
+    assert env("APP_NAME") == "From the real environment"
+    assert "DB" not in os.environ
+
+
+def test_hoshiko_env_unavailable_is_ignored(tmp_path, monkeypatch):
+    import types
+
+    def outside_a_worker():
+        raise RuntimeError("only inside a Hoshiko worker")
+
+    fake = types.ModuleType("hoshiko")
+    fake.get_env = outside_a_worker
+    monkeypatch.setitem(sys.modules, "hoshiko", fake)
+    monkeypatch.setenv("HOSHIKO_STORAGE_DIR", str(tmp_path / "persistent"))
+    Application.configure(tmp_path / "app").with_config({"session.driver": "array"}).create()
+    monkeypatch.setitem(sys.modules, "hoshiko", None)  # not installed: ImportError
+    Application.configure(tmp_path / "app").with_config({"session.driver": "array"}).create()
