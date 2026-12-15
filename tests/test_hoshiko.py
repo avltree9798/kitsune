@@ -33,7 +33,7 @@ def run(project, *args):
 
 
 def test_scaffold_writes_a_hoshiko_project(project):
-    lines = [line.strip() for line in (project / "worker.toml").read_text().splitlines()
+    lines = [line.strip() for line in (project / "hoshi.toml").read_text().splitlines()
              if line.strip() and not line.startswith("#")]  # no tomllib on Python 3.10
     for expected in ('name = "shop"', 'entrypoint = "bootstrap.app:app"', 'interface = "asgi"', "[databases.DB]",
                      'database_id = "shop-db"', 'migrations = "database/hoshiko"'):
@@ -58,7 +58,7 @@ def test_hoshiko_migrations_command_is_stable_and_migrate_points_at_it(project):
 def test_cli_flag(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     assert main(["new", "flagged", "--hoshiko"]) == 0
-    assert (tmp_path / "flagged" / "worker.toml").exists()
+    assert (tmp_path / "flagged" / "hoshi.toml").exists()
 
 
 def test_storage_follows_hoshiko_storage_dir(tmp_path, monkeypatch):
@@ -80,7 +80,7 @@ def test_hoshiko_scaffold_requires_pyloquent_support(tmp_path, monkeypatch):
 
 def test_scaffold_and_commands_in_process(tmp_path):
     path = create_project("store", tmp_path, hoshiko=True)
-    assert 'database_id = "store-db"' in (path / "worker.toml").read_text()
+    assert 'database_id = "store-db"' in (path / "hoshi.toml").read_text()
     assert "DB_CONNECTION=hoshiko" in (path / ".env").read_text()
     assert any((path / "database" / "hoshiko").glob("0001_*.sql"))
 

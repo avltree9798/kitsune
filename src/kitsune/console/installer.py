@@ -38,7 +38,7 @@ def _copy_tree(source, target: Path, replacements: dict[str, str]) -> int:
     return count
 
 
-_WORKER_TOML = """\
+_HOSHI_TOML = """\
 # Hoshiko: run this application with `hoshiko dev` and deploy it with `hoshiko deploy`.
 name = "{slug}"
 entrypoint = "bootstrap.app:app"
@@ -49,8 +49,8 @@ python = "3.13"
 database_id = "{slug}-db"
 migrations = "database/hoshiko"
 
-# Durable Objects (one SQLite database per object, one request at a time):
-# [durable_objects.COUNTERS]
+# Kura (蔵): named objects, each with its own SQLite database, one request at a time:
+# [kura.COUNTERS]
 # class = "app.objects.counter:Counter"
 # namespace_id = "counters-v1"
 """
@@ -68,9 +68,9 @@ def _hoshiko_slug(name: str) -> str:
 
 
 def add_hoshiko(target: Path) -> None:
-    """Make a Kitsune application a Hoshiko project: worker.toml, a lock file, the hoshiko connection and SQL migrations."""
+    """Make a Kitsune application a Hoshiko project: hoshi.toml, a lock file, the hoshiko connection and SQL migrations."""
     target = Path(target)
-    (target / "worker.toml").write_text(_WORKER_TOML.format(slug=_hoshiko_slug(target.name)))
+    (target / "hoshi.toml").write_text(_HOSHI_TOML.format(slug=_hoshiko_slug(target.name)))
     (target / "requirements.lock").write_text(_LOCK)
     env = target / ".env"
     env.write_text(re.sub(r"^DB_CONNECTION=.*$", "DB_CONNECTION=hoshiko", env.read_text(), count=1, flags=re.M))

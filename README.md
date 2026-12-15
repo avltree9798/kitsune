@@ -132,7 +132,7 @@ Everything below is built in, registered by adding its provider to `bootstrap/pr
 
 ## Running on Hoshiko
 
-[Hoshiko](https://github.com/avltree9798/hoshiko) runs Python web apps as native CPython workers with SQLite-backed Durable Objects
+[Hoshiko](https://github.com/avltree9798/hoshiko) runs Python web apps (each a "hoshi") on native CPython, with SQLite-backed kura (stateful objects)
 and shared D1-style databases, and Kitsune is its default framework. Scaffold a project for it with `--hoshiko`:
 
 ```bash
@@ -141,7 +141,7 @@ pip install -r requirements.txt
 hoshiko dev                      # http://127.0.0.1:8787
 ```
 
-The scaffold adds a `worker.toml` (the ASGI app `bootstrap.app:app`, a shared database bound as `DB`) and sets `DB_CONNECTION=hoshiko`,
+The scaffold adds a `hoshi.toml` (the ASGI app `bootstrap.app:app`, a shared database bound as `DB`) and sets `DB_CONNECTION=hoshiko`,
 so models use Pyloquent's `hoshiko` driver and every query goes through Hoshiko's database service. Inside a Hoshiko process:
 
 - **Migrations** are SQL files that Hoshiko applies when a deployment activates. Write migrations as usual, then run
@@ -149,7 +149,7 @@ so models use Pyloquent's `hoshiko` driver and every query goes through Hoshiko'
   rewritten; `shokunin migrate` refuses to run against the `hoshiko` connection and points here instead.
 - **Storage** (`storage_path()`, logs, file sessions and caches, the local disk, uploads) lives in the persistent directory Hoshiko
   provides in `HOSHIKO_STORAGE_DIR`, because a deployment's source is an immutable copy that the next version replaces.
-- **Durable Objects** are plain Hoshiko classes; use `pyloquent.hoshiko.object_manager(ctx)` to run models on an object's own SQLite database.
+- **Kura** (`hoshiko.Kura` subclasses) are plain Hoshiko classes; use `pyloquent.hoshiko.object_manager(ctx)` to run models on a kura's own SQLite database.
 
 ## Differences and limitations
 
