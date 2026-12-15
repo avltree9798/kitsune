@@ -1,13 +1,10 @@
 """Running on Hoshiko: the `--hoshiko` scaffold, compiled migrations, the migrate guard and storage mapping."""
 import asyncio
-import importlib
-import importlib.machinery
 import importlib.util
 import io
 import os
 import subprocess
 import sys
-import types
 from pathlib import Path
 
 import pytest
@@ -15,39 +12,6 @@ import pytest
 from kitsune.console.command import Output
 from kitsune.console.installer import create_project, main
 from kitsune.foundation import Application
-
-# The scaffold compiles migrations with Pyloquent's Hoshiko support, which is newer than the pinned Pyloquent release.
-needs_pyloquent_hoshiko = pytest.mark.skipif(
-    importlib.util.find_spec("pyloquent.hoshiko") is None, reason="this Pyloquent has no Hoshiko support"
-)
-
-
-@pytest.fixture
-def compiler(monkeypatch):
-    """Pyloquent's Hoshiko compiler, or a stand-in when the installed Pyloquent predates it.
-
-    The stand-in writes one SQL file per migration the first time and nothing after that, which is all the
-    installer and the command rely on; the real compiler is exercised end to end by Hoshiko's own CI.
-    """
-    if importlib.util.find_spec("pyloquent.hoshiko") is not None:
-        return sys.modules.get("pyloquent.hoshiko") or importlib.import_module("pyloquent.hoshiko")
-
-    async def _compile(source, output):
-        output.mkdir(parents=True, exist_ok=True)
-        written = []
-        for number, migration in enumerate(sorted(Path(source).glob("*.py")), 1):
-            path = output / f"{number:04d}_{migration.stem}.sql"
-            if not path.exists():
-                path.write_text(f"-- {migration.name}\n")
-                written.append(path)
-        return written
-
-    fake = types.ModuleType("pyloquent.hoshiko")
-    fake.__spec__ = importlib.machinery.ModuleSpec("pyloquent.hoshiko", None)
-    fake._compile = _compile
-    fake.compile_migrations = lambda source, output: asyncio.run(_compile(Path(source), Path(output)))
-    monkeypatch.setitem(sys.modules, "pyloquent.hoshiko", fake)
-    return fake
 
 
 async def shok(app, *argv):
@@ -68,7 +32,6 @@ def run(project, *args):
                           timeout=120)
 
 
-@needs_pyloquent_hoshiko
 def test_scaffold_writes_a_hoshiko_project(project):
     lines = [line.strip() for line in (project / "worker.toml").read_text().splitlines()
              if line.strip() and not line.startswith("#")]  # no tomllib on Python 3.10
@@ -82,7 +45,6 @@ def test_scaffold_writes_a_hoshiko_project(project):
     assert 'CREATE TABLE "users"' in (project / "database" / "hoshiko" / compiled[0]).read_text()
 
 
-@needs_pyloquent_hoshiko
 def test_hoshiko_migrations_command_is_stable_and_migrate_points_at_it(project):
     before = {p.name: p.read_text() for p in (project / "database" / "hoshiko").glob("*.sql")}
     out = run(project, "hoshiko:migrations")
@@ -93,7 +55,7 @@ def test_hoshiko_migrations_command_is_stable_and_migrate_points_at_it(project):
     assert "hoshiko:migrations" in out.stdout + out.stderr
 
 
-def test_cli_flag(tmp_path, monkeypatch, compiler):
+def test_cli_flag(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     assert main(["new", "flagged", "--hoshiko"]) == 0
     assert (tmp_path / "flagged" / "worker.toml").exists()
@@ -116,7 +78,7 @@ def test_hoshiko_scaffold_requires_pyloquent_support(tmp_path, monkeypatch):
     assert not (tmp_path / "old").exists()
 
 
-def test_scaffold_and_commands_in_process(tmp_path, compiler):
+def test_scaffold_and_commands_in_process(tmp_path):
     path = create_project("store", tmp_path, hoshiko=True)
     assert 'database_id = "store-db"' in (path / "worker.toml").read_text()
     assert "DB_CONNECTION=hoshiko" in (path / ".env").read_text()
